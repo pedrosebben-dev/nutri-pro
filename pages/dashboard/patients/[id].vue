@@ -145,6 +145,60 @@
         <div v-if="generateError" class="mt-3 text-sm text-red-600 bg-red-50 rounded-lg px-4 py-2.5 border border-red-100">
           <i class="pi pi-times-circle mr-1.5"></i>{{ generateError }}
         </div>
+
+        <!-- Opção manual -->
+        <div class="mt-3 pt-3 border-t border-neutral-100 flex items-center justify-between">
+          <p class="text-xs text-neutral-400">Prefere montar você mesmo? Gera o mesmo PDF.</p>
+          <button @click="showDietManual = true" class="btn-secondary btn-sm">
+            <i class="pi pi-pencil" style="font-size:0.7rem"></i>
+            Preencher manualmente
+          </button>
+        </div>
+      </div>
+
+      <!-- Generate workout -->
+      <div class="card mb-5">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-base font-bold text-neutral-900">
+            <i class="pi pi-bolt text-primary-500 mr-1.5" style="font-size:0.9rem"></i>
+            Gerar Novo Treino com IA
+          </h2>
+        </div>
+        <div class="flex flex-col sm:flex-row gap-3">
+          <input
+            v-model="workoutTitle"
+            class="input flex-1"
+            placeholder="Título do treino (ex: Hipertrofia ABC)"
+          />
+          <select v-model.number="workoutDays" class="select sm:w-40">
+            <option v-for="d in 7" :key="d" :value="d">{{ d }} {{ d === 1 ? 'dia' : 'dias' }}/semana</option>
+          </select>
+          <button
+            @click="generateWorkout"
+            class="btn-primary whitespace-nowrap"
+            :disabled="generatingWorkout"
+          >
+            <span v-if="generatingWorkout" class="spinner w-4 h-4"></span>
+            <i v-else class="pi pi-sparkles"></i>
+            {{ generatingWorkout ? 'Gerando...' : 'Gerar com IA' }}
+          </button>
+        </div>
+        <p v-if="generatingWorkout" class="text-xs text-neutral-400 mt-2 animate-pulse">
+          <i class="pi pi-spin pi-spinner mr-1"></i>
+          Montando um treino de {{ workoutDays }} {{ workoutDays === 1 ? 'dia' : 'dias' }}/semana para {{ patient.name }}...
+        </p>
+        <div v-if="workoutError" class="mt-3 text-sm text-red-600 bg-red-50 rounded-lg px-4 py-2.5 border border-red-100">
+          <i class="pi pi-times-circle mr-1.5"></i>{{ workoutError }}
+        </div>
+
+        <!-- Opção manual -->
+        <div class="mt-3 pt-3 border-t border-neutral-100 flex items-center justify-between">
+          <p class="text-xs text-neutral-400">Prefere montar você mesmo? Gera o mesmo PDF.</p>
+          <button @click="showWorkoutManual = true" class="btn-secondary btn-sm">
+            <i class="pi pi-pencil" style="font-size:0.7rem"></i>
+            Preencher manualmente
+          </button>
+        </div>
       </div>
 
       <!-- Diet history -->
@@ -200,7 +254,79 @@
           </div>
         </div>
       </div>
+
+      <!-- Workout history -->
+      <div class="card mt-5">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-base font-bold text-neutral-900">
+            Histórico de Treinos
+            <span class="ml-2 text-sm font-normal text-neutral-400">({{ patient.workouts.length }})</span>
+          </h2>
+        </div>
+
+        <div v-if="patient.workouts.length === 0" class="text-center py-10">
+          <div class="w-12 h-12 rounded-xl bg-neutral-100 flex items-center justify-center mx-auto mb-3">
+            <i class="pi pi-bolt text-neutral-300" style="font-size:1.1rem"></i>
+          </div>
+          <p class="text-sm text-neutral-400">Nenhum treino criado ainda. Use o gerador acima!</p>
+        </div>
+
+        <div v-else class="space-y-3">
+          <div
+            v-for="workout in patient.workouts"
+            :key="workout.id"
+            class="flex items-center gap-4 p-4 border border-neutral-100 rounded-xl hover:border-primary-200 hover:bg-primary-50/30 transition-all group"
+          >
+            <div class="flex-1 min-w-0">
+              <div class="font-semibold text-neutral-900 group-hover:text-primary-600 transition-colors">{{ workout.title }}</div>
+              <div class="text-xs text-neutral-400 mt-1 flex flex-wrap gap-3">
+                <span>
+                  <i class="pi pi-calendar mr-1" style="font-size:0.65rem"></i>
+                  {{ new Date(workout.createdAt).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' }) }}
+                </span>
+                <span v-if="workout.daysPerWeek">
+                  <i class="pi pi-bolt mr-1" style="font-size:0.65rem"></i>
+                  {{ workout.daysPerWeek }} {{ workout.daysPerWeek === 1 ? 'dia' : 'dias' }}/semana
+                </span>
+                <span v-if="workout.validUntil" :class="isExpiring(workout.validUntil) ? 'text-red-500' : ''">
+                  <i class="pi pi-clock mr-1" style="font-size:0.65rem"></i>
+                  Válido até {{ new Date(workout.validUntil).toLocaleDateString('pt-BR') }}
+                  <span v-if="isExpiring(workout.validUntil)" class="text-red-500 font-medium"> (expirando!)</span>
+                </span>
+              </div>
+            </div>
+            <div class="flex gap-2 flex-shrink-0">
+              <NuxtLink :to="`/dashboard/workouts/${workout.id}`" class="btn-secondary btn-sm">
+                <i class="pi pi-eye" style="font-size:0.7rem"></i>
+                Ver
+              </NuxtLink>
+              <button @click="downloadWorkoutPdf(workout.id, workout.title)" class="btn-primary btn-sm">
+                <i class="pi pi-download" style="font-size:0.7rem"></i>
+                PDF
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
+
+    <!-- Manual diet modal -->
+    <DietManualModal
+      v-if="showDietManual && patient"
+      :patient-id="patientId"
+      :patient-name="patient.name"
+      @close="showDietManual = false"
+      @saved="onManualSaved('diet')"
+    />
+
+    <!-- Manual workout modal -->
+    <WorkoutManualModal
+      v-if="showWorkoutManual && patient"
+      :patient-id="patientId"
+      :patient-name="patient.name"
+      @close="showWorkoutManual = false"
+      @saved="onManualSaved('workout')"
+    />
 
     <!-- Edit Modal -->
     <div v-if="showEditModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4" @click.self="showEditModal = false">
@@ -241,10 +367,28 @@ const editLoading = ref(false)
 const editError = ref('')
 const uploadingPhoto = ref(false)
 
+// Treino
+const generatingWorkout = ref(false)
+const workoutError = ref('')
+const workoutTitle = ref('')
+const workoutDays = ref(3)
+
+// Modais manuais
+const showDietManual = ref(false)
+const showWorkoutManual = ref(false)
+
 interface Diet {
   id: string
   title: string
   kcalTarget?: number
+  validUntil?: string
+  createdAt: string
+}
+
+interface Workout {
+  id: string
+  title: string
+  daysPerWeek?: number
   validUntil?: string
   createdAt: string
 }
@@ -265,6 +409,7 @@ interface Patient {
   notes?: string
   photoUrl?: string
   diets: Diet[]
+  workouts: Workout[]
 }
 
 const patient = ref<Patient | null>(null)
@@ -370,6 +515,53 @@ async function generateDiet() {
     generateError.value = e?.data?.statusMessage || 'Erro ao gerar a dieta. Verifique sua chave OpenAI.'
   } finally {
     generating.value = false
+  }
+}
+
+async function generateWorkout() {
+  generatingWorkout.value = true
+  workoutError.value = ''
+  try {
+    await apiFetch('/api/workout/generate', {
+      method: 'POST',
+      body: {
+        patientId,
+        title: workoutTitle.value || undefined,
+        daysPerWeek: workoutDays.value,
+      },
+    })
+    workoutTitle.value = ''
+    await fetchPatient()
+  } catch (err: unknown) {
+    const e = err as { data?: { statusMessage?: string } }
+    workoutError.value = e?.data?.statusMessage || 'Erro ao gerar o treino. Verifique sua chave de IA.'
+  } finally {
+    generatingWorkout.value = false
+  }
+}
+
+async function onManualSaved(kind: 'diet' | 'workout') {
+  if (kind === 'diet') showDietManual.value = false
+  else showWorkoutManual.value = false
+  await fetchPatient()
+}
+
+async function downloadWorkoutPdf(workoutId: string, title: string) {
+  try {
+    const token = localStorage.getItem('auth_token')
+    const res = await fetch(`/api/workout/${workoutId}/pdf`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+    if (!res.ok) throw new Error()
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${title.toLowerCase().replace(/\s+/g, '-')}.pdf`
+    a.click()
+    URL.revokeObjectURL(url)
+  } catch {
+    alert('Erro ao gerar o PDF. Tente novamente.')
   }
 }
 

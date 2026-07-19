@@ -62,6 +62,7 @@ model Patient {
   userId       String
   user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   diets        Diet[]
+  workouts     Workout[]
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
@@ -81,4 +82,19 @@ model Diet {
   updatedAt DateTime @updatedAt
 
   @@map("diets")
+}
+
+model Workout {
+  id          String    @id @default(cuid())
+  title       String    @default("Plano de Treino")
+  patientId   String
+  patient     Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  content     Json      // structured workout (AI or manual)
+  daysPerWeek Int?      // dias de treino por semana
+  notes       String?
+  validUntil  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@map("workouts")
 }
