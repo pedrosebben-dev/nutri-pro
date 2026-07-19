@@ -4,8 +4,10 @@
       <!-- Header -->
       <div class="flex items-center justify-between p-6 border-b border-neutral-100 sticky top-0 bg-white z-10 rounded-t-2xl">
         <div>
-          <h3 class="text-lg font-bold">Treino Manual</h3>
-          <p class="text-xs text-neutral-400 mt-0.5">Monte o treino à mão — gera o mesmo PDF da IA</p>
+          <h3 class="text-lg font-bold">{{ isEdit ? 'Editar Treino' : 'Treino Manual' }}</h3>
+          <p class="text-xs text-neutral-400 mt-0.5">
+            {{ isEdit ? 'As alterações substituem o treino atual e o PDF' : 'Monte o treino à mão — gera o mesmo PDF da IA' }}
+          </p>
         </div>
         <button @click="$emit('close')" class="btn-ghost btn-sm !px-2">
           <i class="pi pi-times"></i>
@@ -124,7 +126,7 @@
         <button @click="save" class="btn-primary flex-1" :disabled="saving">
           <span v-if="saving" class="spinner w-4 h-4"></span>
           <i v-else class="pi pi-check"></i>
-          {{ saving ? 'Salvando...' : 'Salvar treino' }}
+          {{ saving ? 'Salvando...' : isEdit ? 'Salvar alterações' : 'Salvar treino' }}
         </button>
       </div>
     </div>
@@ -132,9 +134,35 @@
 </template>
 
 <script setup lang="ts">
-const props = defineProps<{ patientId: string; patientName: string }>()
+interface WorkoutContent {
+  title?: string
+  objective?: string
+  split?: string
+  days?: Array<{
+    name?: string
+    focus?: string
+    notes?: string
+    exercises?: Array<{ name?: string; sets?: string; reps?: string; rest?: string; notes?: string }>
+  }>
+  warmup?: string
+  cardio?: string
+  progression?: string
+  generalNotes?: string
+}
+
+const props = defineProps<{
+  patientId: string
+  patientName: string
+  /** presente = modo edição (PUT); ausente = criação (POST) */
+  workoutId?: string
+  initial?: WorkoutContent | null
+  initialTitle?: string
+  initialValidUntil?: string | null
+}>()
 const emit = defineEmits<{ close: []; saved: [] }>()
 const { apiFetch } = useAuth()
+
+const isEdit = computed(() => !!props.workoutId)
 
 interface ExerciseRow { name: string; sets: string; reps: string; rest: string; notes: string }
 interface DayRow { name: string; focus: string; notes: string; exercises: ExerciseRow[] }
@@ -149,17 +177,55 @@ function emptyDay(letter: string): DayRow {
   return { name: `Dia ${letter}`, focus: '', notes: '', exercises: [emptyExercise()] }
 }
 
-const form = reactive({
-  title: '',
-  split: '',
-  validUntil: '',
-  objective: '',
-  days: [emptyDay('A')] as DayRow[],
-  warmup: '',
-  cardio: '',
-  progression: '',
-  generalNotes: '',
-})
+/** ISO/Date -> yyyy-MM-dd para o <input type="date"> */
+function toDateInput(value?: string | null) {
+  if (!value) return ''
+  const d = new Date(value)
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10)
+}
+
+/** Converte o content salvo de volta para o formato do formulário */
+function buildForm() {
+  const c = props.initial
+  if (!c) {
+    return {
+      title: props.initialTitle || '',
+      split: '',
+      validUntil: toDateInput(props.initialValidUntil),
+      objective: '',
+      days: [emptyDay('A')] as DayRow[],
+      warmup: '',
+      cardio: '',
+      progression: '',
+      generalNotes: '',
+    }
+  }
+  const days: DayRow[] = (c.days || []).map(d => ({
+    name: d.name || '',
+    focus: d.focus || '',
+    notes: d.notes || '',
+    exercises: (d.exercises || []).map(e => ({
+      name: e.name || '',
+      sets: e.sets != null ? String(e.sets) : '',
+      reps: e.reps != null ? String(e.reps) : '',
+      rest: e.rest != null ? String(e.rest) : '',
+      notes: e.notes || '',
+    })),
+  }))
+  return {
+    title: props.initialTitle || c.title || '',
+    split: c.split || '',
+    validUntil: toDateInput(props.initialValidUntil),
+    objective: c.objective || '',
+    days: days.length ? days : [emptyDay('A')],
+    warmup: c.warmup || '',
+    cardio: c.cardio || '',
+    progression: c.progression || '',
+    generalNotes: c.generalNotes || '',
+  }
+}
+
+const form = reactive(buildForm())
 
 function addDay() {
   const letter = String.fromCharCode(65 + form.days.length) // A, B, C...
@@ -205,15 +271,26 @@ async function save() {
 
   saving.value = true
   try {
-    await apiFetch('/api/workout/manual', {
-      method: 'POST',
-      body: {
-        patientId: props.patientId,
-        title: form.title || undefined,
-        validUntil: form.validUntil || undefined,
-        content,
-      },
-    })
+    if (isEdit.value) {
+      await apiFetch(`/api/workout/${props.workoutId}`, {
+        method: 'PUT',
+        body: {
+          title: form.title || undefined,
+          validUntil: form.validUntil || null,
+          content,
+        },
+      })
+    } else {
+      await apiFetch('/api/workout/manual', {
+        method: 'POST',
+        body: {
+          patientId: props.patientId,
+          title: form.title || undefined,
+          validUntil: form.validUntil || undefined,
+          content,
+        },
+      })
+    }
     emit('saved')
   } catch (err: unknown) {
     const e = err as { data?: { statusMessage?: string } }

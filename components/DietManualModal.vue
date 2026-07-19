@@ -4,8 +4,10 @@
       <!-- Header -->
       <div class="flex items-center justify-between p-6 border-b border-neutral-100 sticky top-0 bg-white z-10 rounded-t-2xl">
         <div>
-          <h3 class="text-lg font-bold">Dieta Manual</h3>
-          <p class="text-xs text-neutral-400 mt-0.5">Monte o plano à mão — gera o mesmo PDF da IA</p>
+          <h3 class="text-lg font-bold">{{ isEdit ? 'Editar Dieta' : 'Dieta Manual' }}</h3>
+          <p class="text-xs text-neutral-400 mt-0.5">
+            {{ isEdit ? 'As alterações substituem o plano atual e o PDF' : 'Monte o plano à mão — gera o mesmo PDF da IA' }}
+          </p>
         </div>
         <button @click="$emit('close')" class="btn-ghost btn-sm !px-2">
           <i class="pi pi-times"></i>
@@ -165,7 +167,7 @@
         <button @click="save" class="btn-primary flex-1" :disabled="saving">
           <span v-if="saving" class="spinner w-4 h-4"></span>
           <i v-else class="pi pi-check"></i>
-          {{ saving ? 'Salvando...' : 'Salvar plano' }}
+          {{ saving ? 'Salvando...' : isEdit ? 'Salvar alterações' : 'Salvar plano' }}
         </button>
       </div>
     </div>
@@ -173,9 +175,35 @@
 </template>
 
 <script setup lang="ts">
-const props = defineProps<{ patientId: string; patientName: string }>()
+interface DietContent {
+  title?: string
+  objective?: string
+  macros?: { protein?: number; carbs?: number; fat?: number }
+  meals?: Array<{
+    name?: string
+    time?: string
+    notes?: string
+    foods?: Array<{ name?: string; quantity?: string; unit?: string; calories?: number; protein?: number; carbs?: number; fat?: number }>
+  }>
+  substitutions?: Array<{ category?: string; original?: string; alternatives?: string[] }>
+  hydration?: string
+  generalNotes?: string
+  supplements?: string[]
+}
+
+const props = defineProps<{
+  patientId: string
+  patientName: string
+  /** presente = modo edição (PUT); ausente = criação (POST) */
+  dietId?: string
+  initial?: DietContent | null
+  initialTitle?: string
+  initialValidUntil?: string | null
+}>()
 const emit = defineEmits<{ close: []; saved: [] }>()
 const { apiFetch } = useAuth()
+
+const isEdit = computed(() => !!props.dietId)
 
 interface FoodRow { name: string; quantity: string; unit: string; calories: number; protein: number; carbs: number; fat: number }
 interface MealRow { name: string; time: string; notes: string; foods: FoodRow[] }
@@ -191,17 +219,65 @@ function emptyMeal(): MealRow {
   return { name: '', time: '', notes: '', foods: [emptyFood()] }
 }
 
-const form = reactive({
-  title: '',
-  validUntil: '',
-  objective: '',
-  macros: { protein: 0, carbs: 0, fat: 0 },
-  meals: [emptyMeal()] as MealRow[],
-  substitutions: [] as SubRow[],
-  hydration: '',
-  generalNotes: '',
-  supplementsText: '',
-})
+/** ISO/Date -> yyyy-MM-dd para o <input type="date"> */
+function toDateInput(value?: string | null) {
+  if (!value) return ''
+  const d = new Date(value)
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10)
+}
+
+/** Converte o content salvo de volta para o formato do formulário */
+function buildForm() {
+  const c = props.initial
+  if (!c) {
+    return {
+      title: props.initialTitle || '',
+      validUntil: toDateInput(props.initialValidUntil),
+      objective: '',
+      macros: { protein: 0, carbs: 0, fat: 0 },
+      meals: [emptyMeal()] as MealRow[],
+      substitutions: [] as SubRow[],
+      hydration: '',
+      generalNotes: '',
+      supplementsText: '',
+    }
+  }
+  const meals: MealRow[] = (c.meals || []).map(m => ({
+    name: m.name || '',
+    time: m.time || '',
+    notes: m.notes || '',
+    foods: (m.foods || []).map(f => ({
+      name: f.name || '',
+      quantity: f.quantity != null ? String(f.quantity) : '',
+      unit: f.unit || '',
+      calories: Number(f.calories) || 0,
+      protein: Number(f.protein) || 0,
+      carbs: Number(f.carbs) || 0,
+      fat: Number(f.fat) || 0,
+    })),
+  }))
+  return {
+    title: props.initialTitle || c.title || '',
+    validUntil: toDateInput(props.initialValidUntil),
+    objective: c.objective || '',
+    macros: {
+      protein: Number(c.macros?.protein) || 0,
+      carbs: Number(c.macros?.carbs) || 0,
+      fat: Number(c.macros?.fat) || 0,
+    },
+    meals: meals.length ? meals : [emptyMeal()],
+    substitutions: (c.substitutions || []).map(s => ({
+      category: s.category || '',
+      original: s.original || '',
+      alternativesText: (s.alternatives || []).join(', '),
+    })) as SubRow[],
+    hydration: c.hydration || '',
+    generalNotes: c.generalNotes || '',
+    supplementsText: (c.supplements || []).join('\n'),
+  }
+}
+
+const form = reactive(buildForm())
 
 function addMeal() { form.meals.push(emptyMeal()) }
 function addFood(meal: MealRow) { meal.foods.push(emptyFood()) }
@@ -262,15 +338,26 @@ async function save() {
 
   saving.value = true
   try {
-    await apiFetch('/api/diet/manual', {
-      method: 'POST',
-      body: {
-        patientId: props.patientId,
-        title: form.title || undefined,
-        validUntil: form.validUntil || undefined,
-        content,
-      },
-    })
+    if (isEdit.value) {
+      await apiFetch(`/api/diet/${props.dietId}`, {
+        method: 'PUT',
+        body: {
+          title: form.title || undefined,
+          validUntil: form.validUntil || null,
+          content,
+        },
+      })
+    } else {
+      await apiFetch('/api/diet/manual', {
+        method: 'POST',
+        body: {
+          patientId: props.patientId,
+          title: form.title || undefined,
+          validUntil: form.validUntil || undefined,
+          content,
+        },
+      })
+    }
     emit('saved')
   } catch (err: unknown) {
     const e = err as { data?: { statusMessage?: string } }
