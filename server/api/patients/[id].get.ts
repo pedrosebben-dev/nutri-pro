@@ -17,6 +17,16 @@ export default defineEventHandler(async (event) => {
           createdAt: true,
         },
       },
+      workouts: {
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          title: true,
+          daysPerWeek: true,
+          validUntil: true,
+          createdAt: true,
+        },
+      },
     },
   })
 

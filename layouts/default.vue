@@ -69,14 +69,14 @@
           </NuxtLink>
         </div>
 
-        <p class="sidebar-section-label mt-5">Planos</p>
+        <p class="sidebar-section-label mt-5">Dietas</p>
         <NuxtLink
           to="/dashboard/diets"
           class="nav-item"
           :class="route.path === '/dashboard/diets' ? 'nav-item-active' : 'nav-item-inactive'"
         >
           <i class="pi pi-clipboard"></i>
-          <span>Todos os Planos</span>
+          <span>Todas as Dietas</span>
         </NuxtLink>
 
         <!-- Recent diets -->
@@ -90,6 +90,30 @@
           >
             <i class="pi pi-eye flex-shrink-0" style="font-size:0.6rem"></i>
             <span class="truncate">{{ diet.patient.name }}</span>
+          </NuxtLink>
+        </div>
+
+        <p class="sidebar-section-label mt-5">Treinos</p>
+        <NuxtLink
+          to="/dashboard/workouts"
+          class="nav-item"
+          :class="route.path === '/dashboard/workouts' ? 'nav-item-active' : 'nav-item-inactive'"
+        >
+          <i class="pi pi-bolt"></i>
+          <span>Todos os Treinos</span>
+        </NuxtLink>
+
+        <!-- Recent workouts -->
+        <div v-if="sidebarWorkouts.length" class="space-y-px pt-0.5">
+          <NuxtLink
+            v-for="workout in sidebarWorkouts"
+            :key="workout.id"
+            :to="`/dashboard/workouts/${workout.id}`"
+            class="flex items-center gap-2.5 pl-8 pr-3 py-1.5 rounded-lg text-[12px] transition-all"
+            :class="route.path === `/dashboard/workouts/${workout.id}` ? 'text-emerald-400 bg-white/5' : 'text-slate-500 hover:text-slate-200 hover:bg-white/5'"
+          >
+            <i class="pi pi-eye flex-shrink-0" style="font-size:0.6rem"></i>
+            <span class="truncate">{{ workout.patient.name }}</span>
           </NuxtLink>
         </div>
 
@@ -140,9 +164,11 @@ const route = useRoute()
 
 interface SidebarPatient { id: string; name: string }
 interface SidebarDiet { id: string; patient: { id: string; name: string } }
+interface SidebarWorkout { id: string; patient: { id: string; name: string } }
 
 const sidebarPatients = ref<SidebarPatient[]>([])
 const sidebarDiets = ref<SidebarDiet[]>([])
+const sidebarWorkouts = ref<SidebarWorkout[]>([])
 
 function isActive(path: string) {
   return route.path.startsWith(path)
@@ -150,12 +176,14 @@ function isActive(path: string) {
 
 async function loadSidebarData() {
   try {
-    const [patients, diets] = await Promise.all([
+    const [patients, diets, workouts] = await Promise.all([
       apiFetch<SidebarPatient[]>('/api/patients'),
       apiFetch<SidebarDiet[]>('/api/diet'),
+      apiFetch<SidebarWorkout[]>('/api/workout'),
     ])
     sidebarPatients.value = patients
     sidebarDiets.value = diets.slice(0, 5)
+    sidebarWorkouts.value = workouts.slice(0, 5)
   } catch {
     // sidebar data is non-critical
   }

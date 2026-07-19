@@ -20,7 +20,7 @@ export async function sendEmail(payload: EmailPayload) {
     },
   })
 
-  await transporter.sendMail({
+  const info = await transporter.sendMail({
     from: (config.smtpFrom as string) || `NutriPro <${config.gmailUser}>`,
     to: payload.to,
     subject: payload.subject,
@@ -30,4 +30,5 @@ export async function sendEmail(payload: EmailPayload) {
       content: a.content,
     })),
   })
+  console.log(`[email] Sent to ${payload.to} — messageId: ${info.messageId} — response: ${info.response}`)
 }
