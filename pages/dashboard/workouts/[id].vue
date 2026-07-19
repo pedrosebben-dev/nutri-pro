@@ -40,6 +40,10 @@
           </p>
         </div>
         <div class="flex flex-wrap gap-2">
+          <button @click="showEditModal = true" class="btn-secondary">
+            <i class="pi pi-pencil"></i>
+            Editar
+          </button>
           <button @click="showEmailModal = true" class="btn-secondary">
             <i class="pi pi-envelope"></i>
             Enviar por e-mail
@@ -154,6 +158,19 @@
       </div>
     </div>
 
+    <!-- Edit Modal -->
+    <WorkoutManualModal
+      v-if="showEditModal && workout"
+      :patient-id="workout.patient.id"
+      :patient-name="workout.patient.name"
+      :workout-id="workout.id"
+      :initial="content"
+      :initial-title="workout.title"
+      :initial-valid-until="workout.validUntil ?? null"
+      @close="showEditModal = false"
+      @saved="onEdited"
+    />
+
     <!-- Email Modal -->
     <div v-if="showEmailModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4" @click.self="showEmailModal = false">
       <div class="bg-white rounded-2xl shadow-xl w-full max-w-md">
@@ -221,6 +238,7 @@ const workoutId = route.params.id as string
 
 const loading = ref(true)
 const downloading = ref(false)
+const showEditModal = ref(false)
 const showEmailModal = ref(false)
 const emailTo = ref('')
 const emailMessage = ref('')
@@ -263,14 +281,23 @@ function isExpiring(validUntil: string) {
   return days >= 0 && days <= 7
 }
 
+async function fetchWorkout() {
+  workout.value = await apiFetch(`/api/workout/${workoutId}`)
+  if (workout.value?.patient.email && !emailTo.value) emailTo.value = workout.value.patient.email
+}
+
 onMounted(async () => {
   try {
-    workout.value = await apiFetch(`/api/workout/${workoutId}`)
-    if (workout.value?.patient.email) emailTo.value = workout.value.patient.email
+    await fetchWorkout()
   } finally {
     loading.value = false
   }
 })
+
+async function onEdited() {
+  showEditModal.value = false
+  await fetchWorkout()
+}
 
 async function downloadPdf() {
   downloading.value = true

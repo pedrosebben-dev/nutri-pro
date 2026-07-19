@@ -1,4 +1,5 @@
 import { prisma } from '~/server/utils/prisma'
+import { normalizeDietContent } from '~/server/utils/diet'
 import type { GeneratedDiet } from '~/server/utils/openai'
 
 export default defineEventHandler(async (event) => {
@@ -25,22 +26,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Paciente não encontrado.' })
   }
 
-  // Garante os campos derivados/obrigatórios do content
-  const normalized: GeneratedDiet = {
-    title: content.title || title || 'Plano Alimentar',
-    objective: content.objective || '',
-    totalCalories: Number(content.totalCalories) || 0,
-    macros: {
-      protein: Number(content.macros?.protein) || 0,
-      carbs: Number(content.macros?.carbs) || 0,
-      fat: Number(content.macros?.fat) || 0,
-    },
-    meals: content.meals,
-    substitutions: Array.isArray(content.substitutions) ? content.substitutions : [],
-    hydration: content.hydration || '',
-    generalNotes: content.generalNotes || '',
-    supplements: Array.isArray(content.supplements) ? content.supplements : [],
-  }
+  // Garante os campos derivados/obrigatórios do content (kcal somadas no servidor)
+  const normalized = normalizeDietContent(content, title || 'Plano Alimentar')
 
   const diet = await prisma.diet.create({
     data: {
