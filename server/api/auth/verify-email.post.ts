@@ -1,5 +1,9 @@
 import jwt from 'jsonwebtoken'
 import { prisma } from '~/server/utils/prisma'
+import { MAX_CODE_ATTEMPTS } from '~/server/utils/verification'
+import { rateLimit, clientIp } from '~/server/utils/rate-limit'
+
+const INVALID = 'Código inválido ou expirado. Solicite um novo.'
 
 export default defineEventHandler(async (event) => {
   const { userId, code } = await readBody(event)
@@ -8,16 +12,33 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Dados inválidos.' })
   }
 
+  // Força bruta em código de 6 dígitos.
+  rateLimit(`verify:ip:${clientIp(event)}`, 10, 15 * 60 * 1000)
+  rateLimit(`verify:user:${userId}`, 10, 15 * 60 * 1000)
+
   const verification = await prisma.verificationCode.findFirst({
-    where: { userId, code, type: 'verify_email', usedAt: null },
+    where: { userId, type: 'verify_email', usedAt: null },
+    orderBy: { createdAt: 'desc' },
   })
 
-  if (!verification) {
-    throw createError({ statusCode: 400, statusMessage: 'Código inválido. Verifique e tente novamente.' })
+  if (!verification || verification.expiresAt < new Date()) {
+    throw createError({ statusCode: 400, statusMessage: INVALID })
   }
 
-  if (verification.expiresAt < new Date()) {
-    throw createError({ statusCode: 400, statusMessage: 'Código expirado. Solicite um novo.' })
+  if (verification.attempts >= MAX_CODE_ATTEMPTS) {
+    await prisma.verificationCode.update({
+      where: { id: verification.id },
+      data: { usedAt: new Date() },
+    })
+    throw createError({ statusCode: 429, statusMessage: 'Muitas tentativas. Solicite um novo código.' })
+  }
+
+  if (verification.code !== String(code).trim()) {
+    await prisma.verificationCode.update({
+      where: { id: verification.id },
+      data: { attempts: { increment: 1 } },
+    })
+    throw createError({ statusCode: 400, statusMessage: INVALID })
   }
 
   await prisma.verificationCode.update({

@@ -113,14 +113,6 @@
             <p class="text-neutral-500 text-sm mb-1">Enviamos um código de 6 dígitos para</p>
             <p class="font-semibold text-neutral-800 text-sm mb-7">{{ f.email }}</p>
 
-            <div v-if="devCode" class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 mb-6 flex items-start gap-2">
-              <i class="pi pi-info-circle text-amber-500 mt-0.5 flex-shrink-0" style="font-size:0.85rem"></i>
-              <div>
-                <p class="text-xs font-semibold text-amber-800">Modo dev — SMTP não configurado</p>
-                <p class="text-lg font-mono font-bold text-amber-700 mt-1 tracking-widest">{{ devCode }}</p>
-              </div>
-            </div>
-
             <!-- OTP inputs -->
             <div class="flex gap-2 justify-center mb-6">
               <input
@@ -194,14 +186,6 @@
             <h1 class="text-2xl font-bold text-neutral-900 mb-1">Redefinir senha</h1>
             <p class="text-neutral-500 text-sm mb-1">Código enviado para</p>
             <p class="font-semibold text-neutral-800 text-sm mb-7">{{ f.email }}</p>
-
-            <div v-if="devCode" class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 mb-6 flex items-start gap-2">
-              <i class="pi pi-info-circle text-amber-500 mt-0.5 flex-shrink-0" style="font-size:0.85rem"></i>
-              <div>
-                <p class="text-xs font-semibold text-amber-800">Modo dev — SMTP não configurado</p>
-                <p class="text-lg font-mono font-bold text-amber-700 mt-1 tracking-widest">{{ devCode }}</p>
-              </div>
-            </div>
 
             <!-- OTP inputs -->
             <div class="flex gap-2 justify-center mb-6">
@@ -309,7 +293,6 @@ const step = ref<Step>('login')
 const loading = ref(false)
 const errorMsg = ref('')
 const showPwd = ref(false)
-const devCode = ref<string | undefined>()
 const pendingUserId = ref('')
 const resendCooldown = ref(0)
 
@@ -327,7 +310,6 @@ function resetOtp() { otpValues.value = ['', '', '', '', '', ''] }
 function resetForm() {
   Object.assign(f, { name: '', email: '', password: '', confirmPassword: '', crn: '', newPassword: '' })
   errorMsg.value = ''
-  devCode.value = undefined
   resetOtp()
 }
 
@@ -376,12 +358,11 @@ async function handleRegister() {
   if (f.password !== f.confirmPassword) { errorMsg.value = 'As senhas não coincidem.'; return }
   loading.value = true
   try {
-    const res = await $fetch<{ userId: string; email: string; devCode?: string }>('/api/auth/register', {
+    const res = await $fetch<{ userId: string; email: string }>('/api/auth/register', {
       method: 'POST',
       body: { name: f.name, email: f.email, password: f.password, crn: f.crn },
     })
     pendingUserId.value = res.userId
-    devCode.value = res.devCode
     step.value = 'verify'
     startCooldown()
   } catch (err: unknown) {
@@ -410,11 +391,12 @@ async function handleVerify() {
 async function handleForgot() {
   loading.value = true; errorMsg.value = ''
   try {
-    const res = await $fetch<{ userId: string | null; devCode?: string }>('/api/auth/forgot-password', {
+    // Resposta é uniforme (não revela se a conta existe); seguimos para o
+    // passo do código independentemente do e-mail estar cadastrado.
+    await $fetch('/api/auth/forgot-password', {
       method: 'POST',
       body: { email: f.email },
     })
-    if (res.userId) { pendingUserId.value = res.userId; devCode.value = res.devCode }
     step.value = 'reset'
     startCooldown()
   } catch (err: unknown) {
@@ -431,7 +413,7 @@ async function handleReset() {
   try {
     await $fetch('/api/auth/reset-password', {
       method: 'POST',
-      body: { userId: pendingUserId.value, code: otpCode.value, newPassword: f.newPassword },
+      body: { email: f.email, code: otpCode.value, newPassword: f.newPassword },
     })
     step.value = 'success'
   } catch (err: unknown) {
@@ -443,11 +425,15 @@ async function handleReset() {
 
 async function handleResend(type: 'verify_email' | 'reset_password') {
   try {
-    const res = await $fetch<{ devCode?: string }>('/api/auth/resend-code', {
-      method: 'POST',
-      body: { userId: pendingUserId.value, type },
-    })
-    devCode.value = res.devCode
+    if (type === 'reset_password') {
+      // O fluxo de redefinição é por e-mail — não há userId no cliente.
+      await $fetch('/api/auth/forgot-password', { method: 'POST', body: { email: f.email } })
+    } else {
+      await $fetch('/api/auth/resend-code', {
+        method: 'POST',
+        body: { userId: pendingUserId.value, type },
+      })
+    }
     startCooldown(); resetOtp(); nextTick(() => otpRefs[0]?.focus())
   } catch { errorMsg.value = 'Erro ao reenviar o código.' }
 }

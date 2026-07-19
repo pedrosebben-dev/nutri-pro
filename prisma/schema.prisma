@@ -39,6 +39,7 @@ model VerificationCode {
   type      String    // "verify_email" | "reset_password"
   expiresAt DateTime
   usedAt    DateTime?
+  attempts  Int       @default(0) // tentativas erradas; invalida o código ao estourar
   createdAt DateTime  @default(now())
 
   @@map("verification_codes")

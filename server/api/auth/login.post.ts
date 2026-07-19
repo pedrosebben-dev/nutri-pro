@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import { prisma } from '~/server/utils/prisma'
+import { rateLimit, resetRateLimit, clientIp } from '~/server/utils/rate-limit'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
@@ -10,7 +11,15 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Email e senha são obrigatórios.' })
   }
 
-  const user = await prisma.user.findUnique({ where: { email } })
+  const normalized = String(email).toLowerCase().trim()
+
+  // Trava força bruta de senha: por IP e por conta alvo.
+  const ipKey = `login:ip:${clientIp(event)}`
+  const emailKey = `login:email:${normalized}`
+  rateLimit(ipKey, 20, 15 * 60 * 1000)
+  rateLimit(emailKey, 8, 15 * 60 * 1000)
+
+  const user = await prisma.user.findUnique({ where: { email: normalized } })
   if (!user) {
     throw createError({ statusCode: 401, statusMessage: 'Credenciais inválidas.' })
   }
@@ -23,6 +32,10 @@ export default defineEventHandler(async (event) => {
   if (!user.emailVerified) {
     throw createError({ statusCode: 403, statusMessage: 'E-mail não verificado. Verifique sua caixa de entrada.', data: { userId: user.id, needsVerification: true } })
   }
+
+  // Autenticou: libera os contadores para não punir o usuário legítimo.
+  resetRateLimit(ipKey)
+  resetRateLimit(emailKey)
 
   const config = useRuntimeConfig()
   const token = jwt.sign(
