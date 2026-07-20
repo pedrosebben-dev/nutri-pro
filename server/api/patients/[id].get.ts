@@ -5,7 +5,7 @@ export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')!
 
   const patient = await prisma.patient.findFirst({
-    where: { id, userId },
+    where: { id, userId, deletedAt: null },
     include: {
       diets: {
         orderBy: { createdAt: 'desc' },
@@ -15,6 +15,7 @@ export default defineEventHandler(async (event) => {
           kcalTarget: true,
           validUntil: true,
           createdAt: true,
+          lastSentAt: true,
         },
       },
       workouts: {
@@ -25,6 +26,7 @@ export default defineEventHandler(async (event) => {
           daysPerWeek: true,
           validUntil: true,
           createdAt: true,
+          lastSentAt: true,
         },
       },
     },

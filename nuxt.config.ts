@@ -20,6 +20,11 @@ export default defineNuxtConfig({
     smtpFrom: process.env.SMTP_FROM || '',
     gmailUser: process.env.GMAIL_USER || '',
     gmailPass: process.env.GMAIL_PASS || '',
+    // Supabase Storage — uploads não podem ir para o disco na Vercel (read-only)
+    supabaseUrl: process.env.SUPABASE_URL || '',
+    supabaseServiceKey: process.env.SUPABASE_SERVICE_KEY || '',
+    // Protege o endpoint de lembretes agendados
+    cronSecret: process.env.CRON_SECRET || '',
     public: {
       appName: 'NutriPro',
     },

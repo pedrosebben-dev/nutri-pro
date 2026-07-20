@@ -160,6 +160,7 @@
 <script setup lang="ts">
 definePageMeta({ middleware: 'auth', layout: 'default' })
 const { apiFetch } = useAuth()
+const toast = useToast()
 
 interface Workout {
   id: string
@@ -240,7 +241,7 @@ async function downloadPdf(workoutId: string, title: string) {
     a.click()
     URL.revokeObjectURL(url)
   } catch {
-    alert('Erro ao gerar o PDF.')
+    toast.error('Erro ao gerar o PDF.')
   }
 }
 

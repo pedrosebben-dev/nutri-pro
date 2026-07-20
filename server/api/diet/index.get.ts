@@ -4,7 +4,7 @@ export default defineEventHandler(async (event) => {
   const { userId } = event.context.user
 
   const diets = await prisma.diet.findMany({
-    where: { patient: { userId } },
+    where: { patient: { userId, deletedAt: null } },
     orderBy: { createdAt: 'desc' },
     select: {
       id: true,

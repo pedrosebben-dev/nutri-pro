@@ -64,10 +64,36 @@ model Patient {
   user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   diets        Diet[]
   workouts     Workout[]
+  measurements Measurement[]
+
+  // LGPD: dado de saúde é dado pessoal sensível (Art. 5º, II).
+  consentAt    DateTime? // quando o paciente autorizou o armazenamento
+  // Exclusão reversível: prontuário não deve sumir por um clique.
+  deletedAt    DateTime?
+
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
+  @@index([userId, deletedAt])
   @@map("patients")
+}
+
+/// Evolução do paciente ao longo do tempo — o peso no Patient é apenas o atual.
+model Measurement {
+  id         String   @id @default(cuid())
+  patientId  String
+  patient    Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  measuredAt DateTime @default(now())
+  weight     Float // kg
+  bodyFat    Float? // % gordura
+  waist      Float? // cintura (cm)
+  hip        Float? // quadril (cm)
+  arm        Float? // braço (cm)
+  notes      String?
+  createdAt  DateTime @default(now())
+
+  @@index([patientId, measuredAt])
+  @@map("measurements")
 }
 
 model Diet {
@@ -79,6 +105,12 @@ model Diet {
   kcalTarget Int?
   notes     String?
   validUntil DateTime?
+
+  // Registro de envio: permite responder "enviei sim, no dia X, para Y".
+  lastSentAt DateTime?
+  lastSentTo String?
+  sentCount  Int      @default(0)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -94,6 +126,12 @@ model Workout {
   daysPerWeek Int?      // dias de treino por semana
   notes       String?
   validUntil  DateTime?
+
+  // Registro de envio: permite responder "enviei sim, no dia X, para Y".
+  lastSentAt  DateTime?
+  lastSentTo  String?
+  sentCount   Int       @default(0)
+
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 

@@ -83,9 +83,12 @@
 
             <!-- Stats grid -->
             <div class="grid grid-cols-3 sm:grid-cols-6 gap-3 mt-4 pt-4 border-t border-neutral-100">
-              <div v-for="info in patientInfo" :key="info.label" class="text-center">
-                <div class="text-lg font-bold text-neutral-900">{{ info.value }}</div>
-                <div class="text-[11px] text-neutral-400 mt-0.5">{{ info.label }}</div>
+              <div v-for="info in patientInfo" :key="info.label" class="text-center min-w-0">
+                <!-- Valores longos (ex.: "Emagrecimento") transbordavam no mobile -->
+                <div class="text-sm sm:text-lg font-bold text-neutral-900 truncate" :title="String(info.value)">
+                  {{ info.value }}
+                </div>
+                <div class="text-[11px] text-neutral-400 mt-0.5 truncate">{{ info.label }}</div>
               </div>
             </div>
           </div>
@@ -111,6 +114,31 @@
           <i class="pi pi-file-edit text-neutral-400 mr-1.5" style="font-size:0.8rem"></i>
           {{ patient.notes }}
         </div>
+      </div>
+
+      <!-- Consentimento LGPD -->
+      <div
+        v-if="!patient.consentAt"
+        class="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+      >
+        <p class="text-sm text-amber-800">
+          <i class="pi pi-shield mr-1.5"></i>
+          Consentimento não registrado. Dados de saúde são sensíveis (LGPD).
+        </p>
+        <button @click="registerConsent" class="btn-secondary btn-sm" :disabled="savingConsent">
+          <span v-if="savingConsent" class="spinner w-3 h-3"></span>
+          <i v-else class="pi pi-check" style="font-size:0.7rem"></i>
+          Registrar consentimento
+        </button>
+      </div>
+      <p v-else class="mb-5 text-xs text-neutral-400">
+        <i class="pi pi-shield text-primary-500 mr-1"></i>
+        Consentimento registrado em {{ new Date(patient.consentAt).toLocaleDateString('pt-BR') }}
+      </p>
+
+      <!-- Evolução / medidas -->
+      <div class="mb-5">
+        <MeasurementHistory :patient-id="patientId" @changed="fetchPatient" />
       </div>
 
       <!-- Generate diet -->
@@ -239,6 +267,10 @@
                   Válido até {{ new Date(diet.validUntil).toLocaleDateString('pt-BR') }}
                   <span v-if="isExpiring(diet.validUntil)" class="text-red-500 font-medium"> (expirando!)</span>
                 </span>
+                <span v-if="diet.lastSentAt" class="text-primary-600">
+                  <i class="pi pi-send mr-1" style="font-size:0.65rem"></i>
+                  Enviado {{ new Date(diet.lastSentAt).toLocaleDateString('pt-BR') }}
+                </span>
               </div>
             </div>
             <div class="flex gap-2 flex-shrink-0">
@@ -246,6 +278,9 @@
                 <i class="pi pi-eye" style="font-size:0.7rem"></i>
                 Ver
               </NuxtLink>
+              <button @click="duplicateDiet(diet.id)" class="btn-secondary btn-sm" title="Duplicar plano">
+                <i class="pi pi-copy" style="font-size:0.7rem"></i>
+              </button>
               <button @click="downloadPdf(diet.id, diet.title)" class="btn-primary btn-sm">
                 <i class="pi pi-download" style="font-size:0.7rem"></i>
                 PDF
@@ -293,6 +328,10 @@
                   Válido até {{ new Date(workout.validUntil).toLocaleDateString('pt-BR') }}
                   <span v-if="isExpiring(workout.validUntil)" class="text-red-500 font-medium"> (expirando!)</span>
                 </span>
+                <span v-if="workout.lastSentAt" class="text-primary-600">
+                  <i class="pi pi-send mr-1" style="font-size:0.65rem"></i>
+                  Enviado {{ new Date(workout.lastSentAt).toLocaleDateString('pt-BR') }}
+                </span>
               </div>
             </div>
             <div class="flex gap-2 flex-shrink-0">
@@ -300,6 +339,9 @@
                 <i class="pi pi-eye" style="font-size:0.7rem"></i>
                 Ver
               </NuxtLink>
+              <button @click="duplicateWorkout(workout.id)" class="btn-secondary btn-sm" title="Duplicar treino">
+                <i class="pi pi-copy" style="font-size:0.7rem"></i>
+              </button>
               <button @click="downloadWorkoutPdf(workout.id, workout.title)" class="btn-primary btn-sm">
                 <i class="pi pi-download" style="font-size:0.7rem"></i>
                 PDF
@@ -355,6 +397,10 @@ definePageMeta({ middleware: 'auth', layout: 'default' })
 const { apiFetch } = useAuth()
 const route = useRoute()
 const router = useRouter()
+const toast = useToast()
+const { confirm } = useConfirm()
+const refreshSidebar = inject<(() => void) | undefined>('refreshSidebar', undefined)
+const savingConsent = ref(false)
 
 const patientId = route.params.id as string
 const loading = ref(true)
@@ -383,6 +429,7 @@ interface Diet {
   kcalTarget?: number
   validUntil?: string
   createdAt: string
+  lastSentAt?: string | null
 }
 
 interface Workout {
@@ -391,6 +438,7 @@ interface Workout {
   daysPerWeek?: number
   validUntil?: string
   createdAt: string
+  lastSentAt?: string | null
 }
 
 interface Patient {
@@ -408,6 +456,7 @@ interface Patient {
   pathologies: string[]
   notes?: string
   photoUrl?: string
+  consentAt?: string | null
   diets: Diet[]
   workouts: Workout[]
 }
@@ -489,7 +538,7 @@ async function uploadPhoto(event: Event) {
     const { photoUrl } = await res.json()
     if (patient.value) patient.value.photoUrl = photoUrl
   } catch {
-    alert('Erro ao enviar a foto. Tente novamente.')
+    toast.error('Erro ao enviar a foto. Tente novamente.')
   } finally {
     uploadingPhoto.value = false
   }
@@ -561,7 +610,7 @@ async function downloadWorkoutPdf(workoutId: string, title: string) {
     a.click()
     URL.revokeObjectURL(url)
   } catch {
-    alert('Erro ao gerar o PDF. Tente novamente.')
+    toast.error('Erro ao gerar o PDF. Tente novamente.')
   }
 }
 
@@ -580,7 +629,7 @@ async function downloadPdf(dietId: string, title: string) {
     a.click()
     URL.revokeObjectURL(url)
   } catch {
-    alert('Erro ao gerar o PDF. Tente novamente.')
+    toast.error('Erro ao gerar o PDF. Tente novamente.')
   }
 }
 
@@ -600,9 +649,59 @@ async function handleEdit(formData: Record<string, unknown>) {
 }
 
 async function confirmDelete() {
-  if (!confirm(`Tem certeza que deseja excluir ${patient.value?.name}? Todos os planos serão removidos.`)) return
-  await apiFetch(`/api/patients/${patientId}`, { method: 'DELETE' })
-  await router.push('/dashboard/patients')
+  const ok = await confirm({
+    title: 'Mover para a lixeira',
+    message: `${patient.value?.name} sai da lista de ativos. As dietas e treinos são preservados e você pode restaurar depois.`,
+    confirmLabel: 'Mover para lixeira',
+    danger: true,
+  })
+  if (!ok) return
+  try {
+    await apiFetch(`/api/patients/${patientId}`, { method: 'DELETE' })
+    toast.success('Paciente movido para a lixeira.')
+    refreshSidebar?.()
+    await router.push('/dashboard/patients')
+  } catch {
+    toast.error('Erro ao mover o paciente.')
+  }
+}
+
+async function registerConsent() {
+  savingConsent.value = true
+  try {
+    await apiFetch(`/api/patients/${patientId}`, {
+      method: 'PUT',
+      body: { ...patient.value, consentAt: new Date().toISOString() },
+    })
+    await fetchPatient()
+    toast.success('Consentimento registrado.')
+  } catch {
+    toast.error('Erro ao registrar o consentimento.')
+  } finally {
+    savingConsent.value = false
+  }
+}
+
+async function duplicateDiet(dietId: string) {
+  try {
+    await apiFetch(`/api/diet/${dietId}/duplicate`, { method: 'POST' })
+    await fetchPatient()
+    refreshSidebar?.()
+    toast.success('Plano duplicado — edite a cópia à vontade.')
+  } catch {
+    toast.error('Erro ao duplicar o plano.')
+  }
+}
+
+async function duplicateWorkout(workoutId: string) {
+  try {
+    await apiFetch(`/api/workout/${workoutId}/duplicate`, { method: 'POST' })
+    await fetchPatient()
+    refreshSidebar?.()
+    toast.success('Treino duplicado — edite a cópia à vontade.')
+  } catch {
+    toast.error('Erro ao duplicar o treino.')
+  }
 }
 
 onMounted(fetchPatient)

@@ -11,6 +11,8 @@ export default defineEventHandler(async (event) => {
     '/api/auth/forgot-password',
     '/api/auth/reset-password',
     '/api/health',
+    // Protegida por CRON_SECRET no próprio handler (não usa sessão).
+    '/api/cron/expiring',
   ]
   const url = getRequestURL(event).pathname
 

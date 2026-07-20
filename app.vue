@@ -3,6 +3,7 @@
   <NuxtLayout>
     <NuxtPage />
   </NuxtLayout>
+  <AppOverlays />
 </template>
 
 <script setup lang="ts">

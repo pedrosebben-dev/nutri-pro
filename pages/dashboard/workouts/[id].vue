@@ -234,6 +234,8 @@ definePageMeta({ middleware: 'auth', layout: 'default' })
 const { apiFetch } = useAuth()
 const route = useRoute()
 const router = useRouter()
+const toast = useToast()
+const { confirm } = useConfirm()
 const workoutId = route.params.id as string
 
 const loading = ref(true)
@@ -315,7 +317,7 @@ async function downloadPdf() {
     a.click()
     URL.revokeObjectURL(url)
   } catch {
-    alert('Erro ao gerar o PDF. Tente novamente.')
+    toast.error('Erro ao gerar o PDF. Tente novamente.')
   } finally {
     downloading.value = false
   }
@@ -345,8 +347,19 @@ async function sendEmail() {
 }
 
 async function confirmDelete() {
-  if (!confirm('Excluir este plano de treino?')) return
-  await apiFetch(`/api/workout/${workoutId}`, { method: 'DELETE' })
-  router.push('/dashboard/workouts')
+  const ok = await confirm({
+    title: 'Excluir plano de treino',
+    message: 'Esta ação não pode ser desfeita.',
+    confirmLabel: 'Excluir',
+    danger: true,
+  })
+  if (!ok) return
+  try {
+    await apiFetch(`/api/workout/${workoutId}`, { method: 'DELETE' })
+    toast.success('Treino excluído.')
+    router.push('/dashboard/workouts')
+  } catch {
+    toast.error('Erro ao excluir o treino.')
+  }
 }
 </script>

@@ -1,7 +1,6 @@
-import { writeFile, mkdir } from 'fs/promises'
-import { join } from 'path'
 import { prisma } from '~/server/utils/prisma'
-import { validateImage, safeFilename } from '~/server/utils/upload'
+import { validateImage } from '~/server/utils/upload'
+import { uploadImage, deleteImage, contentTypeFor } from '~/server/utils/storage'
 
 export default defineEventHandler(async (event) => {
   const { userId } = event.context.user
@@ -14,18 +13,12 @@ export default defineEventHandler(async (event) => {
   // Valida pelos bytes reais; nome e Content-Type do cliente são descartados.
   const { ext, data } = validateImage(formData[0])
 
-  const filename = safeFilename('logo', ext)
-  const uploadDir = join(process.cwd(), 'public', 'uploads')
-  await mkdir(uploadDir, { recursive: true })
+  const existing = await prisma.user.findUnique({ where: { id: userId }, select: { logoUrl: true } })
 
-  await writeFile(join(uploadDir, filename), data)
+  const logoUrl = await uploadImage('logos', ext, data, contentTypeFor(ext))
+  await prisma.user.update({ where: { id: userId }, data: { logoUrl } })
 
-  const logoUrl = `/uploads/${filename}`
-
-  await prisma.user.update({
-    where: { id: userId },
-    data: { logoUrl },
-  })
+  await deleteImage(existing?.logoUrl)
 
   return { logoUrl }
 })
