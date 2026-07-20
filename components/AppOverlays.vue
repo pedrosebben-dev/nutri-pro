@@ -1,29 +1,36 @@
 <template>
-  <!-- Toasts -->
-  <div class="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none max-w-[calc(100vw-2rem)] sm:max-w-sm">
+  <!-- Toasts — topo/direita, cor sólida: no canto inferior e em branco passavam despercebidos -->
+  <div class="fixed top-4 inset-x-4 sm:inset-x-auto sm:right-6 sm:top-6 z-[120] flex flex-col items-center sm:items-end gap-2.5 pointer-events-none">
     <TransitionGroup name="toast">
       <div
         v-for="t in toasts"
         :key="t.id"
-        class="pointer-events-auto flex items-start gap-2.5 rounded-xl px-4 py-3 shadow-lg border text-sm"
+        class="pointer-events-auto w-full sm:w-auto sm:min-w-[320px] sm:max-w-md flex items-center gap-3 rounded-xl pl-3 pr-2 py-3 shadow-2xl ring-1 ring-black/5 text-white"
         :class="{
-          'bg-white border-primary-200 text-neutral-800': t.type === 'success',
-          'bg-white border-red-200 text-neutral-800': t.type === 'error',
-          'bg-white border-neutral-200 text-neutral-800': t.type === 'info',
+          'bg-primary-600': t.type === 'success',
+          'bg-red-600': t.type === 'error',
+          'bg-slate-800': t.type === 'info',
         }"
         role="status"
+        aria-live="polite"
       >
-        <i
-          class="pi mt-0.5 flex-shrink-0"
-          :class="{
-            'pi-check-circle text-primary-600': t.type === 'success',
-            'pi-times-circle text-red-500': t.type === 'error',
-            'pi-info-circle text-neutral-400': t.type === 'info',
-          }"
-          style="font-size:0.85rem"
-        ></i>
-        <span class="flex-1">{{ t.message }}</span>
-        <button @click="dismiss(t.id)" class="text-neutral-300 hover:text-neutral-500 flex-shrink-0">
+        <div class="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center flex-shrink-0">
+          <i
+            class="pi"
+            :class="{
+              'pi-check': t.type === 'success',
+              'pi-exclamation-triangle': t.type === 'error',
+              'pi-info-circle': t.type === 'info',
+            }"
+            style="font-size:0.9rem"
+          ></i>
+        </div>
+        <span class="flex-1 text-sm font-medium leading-snug">{{ t.message }}</span>
+        <button
+          @click="dismiss(t.id)"
+          class="flex-shrink-0 w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white/20 transition-colors"
+          aria-label="Fechar"
+        >
           <i class="pi pi-times" style="font-size:0.7rem"></i>
         </button>
       </div>
@@ -73,16 +80,22 @@ const { state, answer } = useConfirm()
 </script>
 
 <style scoped>
-.toast-enter-active,
+.toast-enter-active {
+  transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
 .toast-leave-active {
   transition: opacity 0.2s ease, transform 0.2s ease;
+  position: absolute;
+}
+.toast-move {
+  transition: transform 0.25s ease;
 }
 .toast-enter-from {
   opacity: 0;
-  transform: translateX(20px);
+  transform: translateY(-12px) scale(0.96);
 }
 .toast-leave-to {
   opacity: 0;
-  transform: translateX(20px);
+  transform: translateY(-8px) scale(0.96);
 }
 </style>

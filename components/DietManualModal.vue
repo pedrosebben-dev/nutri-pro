@@ -37,8 +37,16 @@
           <label class="label">Metas diárias</label>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
-              <span class="text-xs text-neutral-400">Calorias (auto)</span>
-              <input :value="computedTotalCalories" disabled class="input !bg-neutral-50" />
+              <span class="text-xs text-neutral-400">Calorias (kcal/dia)</span>
+              <input v-model.number="form.totalCalories" type="number" min="0" class="input" />
+              <button
+                v-if="computedTotalCalories && computedTotalCalories !== form.totalCalories"
+                type="button"
+                class="text-[11px] text-primary-600 hover:underline mt-1"
+                @click="form.totalCalories = computedTotalCalories"
+              >
+                Usar a soma das refeições ({{ computedTotalCalories }})
+              </button>
             </div>
             <div>
               <span class="text-xs text-neutral-400">Proteínas (g)</span>
@@ -100,9 +108,30 @@
                 </thead>
                 <tbody>
                   <tr v-for="(food, fi) in meal.foods" :key="fi">
-                    <td class="pr-1 py-1"><input v-model="food.name" class="input !px-2 !py-1.5" placeholder="Ovos" /></td>
-                    <td class="pr-1 py-1"><input v-model="food.quantity" class="input !px-2 !py-1.5" placeholder="3" /></td>
-                    <td class="pr-1 py-1"><input v-model="food.unit" class="input !px-2 !py-1.5" placeholder="un" /></td>
+                    <td class="pr-1 py-1">
+                      <FoodAutocomplete
+                        v-model="food.name"
+                        placeholder="Digite 2+ letras (ex: arroz)"
+                        @select="onFoodSelected(food, $event)"
+                      />
+                    </td>
+                    <td class="pr-1 py-1">
+                      <input
+                        v-model="food.quantity"
+                        class="input !px-2 !py-1.5"
+                        placeholder="100"
+                        @input="recalc(food)"
+                      />
+                    </td>
+                    <td class="pr-1 py-1">
+                      <select v-model="food.unit" class="select !px-2 !py-1.5" @change="recalc(food)">
+                        <option value="g">g</option>
+                        <option value="ml">ml</option>
+                        <option v-if="food.portionLabel" :value="food.portionLabel">{{ food.portionLabel }}</option>
+                        <option value="unidade">unidade</option>
+                        <option value="porção">porção</option>
+                      </select>
+                    </td>
                     <td class="pr-1 py-1"><input v-model.number="food.calories" type="number" min="0" class="input !px-2 !py-1.5" /></td>
                     <td class="pr-1 py-1"><input v-model.number="food.protein" type="number" min="0" class="input !px-2 !py-1.5" /></td>
                     <td class="pr-1 py-1"><input v-model.number="food.carbs" type="number" min="0" class="input !px-2 !py-1.5" /></td>
@@ -205,7 +234,15 @@ const { apiFetch } = useAuth()
 
 const isEdit = computed(() => !!props.dietId)
 
-interface FoodRow { name: string; quantity: string; unit: string; calories: number; protein: number; carbs: number; fat: number }
+interface FoodRow {
+  name: string; quantity: string; unit: string
+  calories: number; protein: number; carbs: number; fat: number
+  /** Composição por 100 g do alimento escolhido na busca (não é salva). */
+  per100?: { kcal: number; protein: number; carbs: number; fat: number }
+  /** Medida caseira do alimento e seu peso, quando existir. */
+  portionLabel?: string
+  portionGrams?: number
+}
 interface MealRow { name: string; time: string; notes: string; foods: FoodRow[] }
 interface SubRow { category: string; original: string; alternativesText: string }
 
@@ -213,17 +250,25 @@ const saving = ref(false)
 const error = ref('')
 
 function emptyFood(): FoodRow {
-  return { name: '', quantity: '', unit: '', calories: 0, protein: 0, carbs: 0, fat: 0 }
+  return { name: '', quantity: '', unit: 'g', calories: 0, protein: 0, carbs: 0, fat: 0 }
 }
 function emptyMeal(): MealRow {
   return { name: '', time: '', notes: '', foods: [emptyFood()] }
 }
 
-/** ISO/Date -> yyyy-MM-dd para o <input type="date"> */
+/**
+ * ISO/Date -> yyyy-MM-dd para o <input type="date">, no fuso local.
+ *
+ * `toISOString()` converte para UTC: no Brasil (UTC-3) uma data à meia-noite
+ * local virava o dia anterior, então a validade recuava um dia a cada edição.
+ */
 function toDateInput(value?: string | null) {
   if (!value) return ''
   const d = new Date(value)
-  return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10)
+  if (Number.isNaN(d.getTime())) return ''
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  return `${d.getFullYear()}-${mm}-${dd}`
 }
 
 /** Converte o content salvo de volta para o formato do formulário */
@@ -234,6 +279,7 @@ function buildForm() {
       title: props.initialTitle || '',
       validUntil: toDateInput(props.initialValidUntil),
       objective: '',
+      totalCalories: 0,
       macros: { protein: 0, carbs: 0, fat: 0 },
       meals: [emptyMeal()] as MealRow[],
       substitutions: [] as SubRow[],
@@ -260,6 +306,9 @@ function buildForm() {
     title: props.initialTitle || c.title || '',
     validUntil: toDateInput(props.initialValidUntil),
     objective: c.objective || '',
+    // Preserva a meta original (da IA ou do profissional). Antes era sempre
+    // recalculada pela soma dos alimentos, o que zerava a meta diária ao editar.
+    totalCalories: Number(c.totalCalories) || 0,
     macros: {
       protein: Number(c.macros?.protein) || 0,
       carbs: Number(c.macros?.carbs) || 0,
@@ -282,6 +331,53 @@ const form = reactive(buildForm())
 function addMeal() { form.meals.push(emptyMeal()) }
 function addFood(meal: MealRow) { meal.foods.push(emptyFood()) }
 
+/**
+ * Alimento escolhido na busca: guarda a composição por 100 g, sugere a medida
+ * caseira e já preenche os macros.
+ */
+function onFoodSelected(food: FoodRow, hit: { kcal: number; protein: number; carbs: number; fat: number; portion?: { label: string; grams: number } }) {
+  food.per100 = { kcal: hit.kcal, protein: hit.protein, carbs: hit.carbs, fat: hit.fat }
+  food.portionLabel = hit.portion?.label
+  food.portionGrams = hit.portion?.grams
+
+  // Sem quantidade ainda: assume a medida caseira, ou 100 g.
+  if (!String(food.quantity).trim()) {
+    if (hit.portion) {
+      food.quantity = '1'
+      food.unit = hit.portion.label
+    } else {
+      food.quantity = '100'
+      food.unit = 'g'
+    }
+  }
+  recalc(food)
+}
+
+/** Converte a quantidade informada para gramas, conforme a unidade escolhida. */
+function gramsOf(food: FoodRow): number {
+  const qty = parseFloat(String(food.quantity).replace(',', '.')) || 0
+  if (!qty) return 0
+  const unit = (food.unit || '').toLowerCase()
+  if (unit === 'g' || unit === 'ml') return qty
+  // Medida caseira reconhecida (ex.: "colher de sopa" = 15 g)
+  if (food.portionGrams && food.portionLabel && unit === food.portionLabel.toLowerCase()) {
+    return qty * food.portionGrams
+  }
+  // "unidade"/"porção" sem peso conhecido: usa a medida caseira se houver.
+  if (food.portionGrams) return qty * food.portionGrams
+  return qty
+}
+
+/** Recalcula kcal e macros a partir da composição por 100 g. */
+function recalc(food: FoodRow) {
+  if (!food.per100) return // digitado à mão: respeita os valores do profissional
+  const factor = gramsOf(food) / 100
+  food.calories = Math.round(food.per100.kcal * factor)
+  food.protein = Math.round(food.per100.protein * factor * 10) / 10
+  food.carbs = Math.round(food.per100.carbs * factor * 10) / 10
+  food.fat = Math.round(food.per100.fat * factor * 10) / 10
+}
+
 function mealCalories(meal: MealRow) {
   return meal.foods.reduce((s, f) => s + (Number(f.calories) || 0), 0)
 }
@@ -295,6 +391,7 @@ async function save() {
       time: m.time.trim(),
       totalCalories: mealCalories(m),
       notes: m.notes?.trim() || undefined,
+      // per100/portion* são auxiliares da busca e não vão para o banco.
       foods: m.foods
         .filter(f => f.name.trim())
         .map(f => ({
@@ -317,7 +414,8 @@ async function save() {
   const content = {
     title: form.title || 'Plano Alimentar',
     objective: form.objective.trim(),
-    totalCalories: computedTotalCalories.value,
+    // Meta informada pelo profissional; cai na soma das refeições se estiver vazia.
+    totalCalories: Number(form.totalCalories) || computedTotalCalories.value,
     macros: {
       protein: Number(form.macros.protein) || 0,
       carbs: Number(form.macros.carbs) || 0,

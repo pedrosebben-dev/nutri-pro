@@ -177,11 +177,19 @@ function emptyDay(letter: string): DayRow {
   return { name: `Dia ${letter}`, focus: '', notes: '', exercises: [emptyExercise()] }
 }
 
-/** ISO/Date -> yyyy-MM-dd para o <input type="date"> */
+/**
+ * ISO/Date -> yyyy-MM-dd para o <input type="date">, no fuso local.
+ *
+ * `toISOString()` converte para UTC: no Brasil (UTC-3) uma data à meia-noite
+ * local virava o dia anterior, então a validade recuava um dia a cada edição.
+ */
 function toDateInput(value?: string | null) {
   if (!value) return ''
   const d = new Date(value)
-  return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10)
+  if (Number.isNaN(d.getTime())) return ''
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  return `${d.getFullYear()}-${mm}-${dd}`
 }
 
 /** Converte o content salvo de volta para o formato do formulário */
