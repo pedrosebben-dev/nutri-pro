@@ -1,7 +1,43 @@
 <template>
   <div class="min-h-screen bg-neutral-50 flex">
+    <!-- Topbar mobile -->
+    <header class="lg:hidden fixed top-0 inset-x-0 h-14 bg-slate-900 z-40 flex items-center gap-3 px-4 shadow-lg">
+      <button
+        @click="sidebarOpen = true"
+        class="w-9 h-9 flex items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 transition-colors"
+        aria-label="Abrir menu"
+      >
+        <i class="pi pi-bars"></i>
+      </button>
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center flex-shrink-0">
+          <i class="pi pi-heart text-white" style="font-size: 0.7rem"></i>
+        </div>
+        <p class="text-sm font-bold text-white truncate">NutriPro</p>
+      </div>
+    </header>
+
+    <!-- Backdrop mobile -->
+    <div
+      v-if="sidebarOpen"
+      class="lg:hidden fixed inset-0 bg-black/50 z-40"
+      @click="sidebarOpen = false"
+    ></div>
+
     <!-- Sidebar -->
-    <aside class="w-64 bg-slate-900 flex flex-col fixed inset-y-0 left-0 z-30 shadow-2xl">
+    <aside
+      class="w-64 bg-slate-900 flex flex-col fixed inset-y-0 left-0 z-50 shadow-2xl transition-transform duration-200 lg:translate-x-0"
+      :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'"
+    >
+      <!-- Fechar (mobile) -->
+      <button
+        @click="sidebarOpen = false"
+        class="lg:hidden absolute top-3 right-3 w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:bg-white/10"
+        aria-label="Fechar menu"
+      >
+        <i class="pi pi-times" style="font-size:0.8rem"></i>
+      </button>
+
       <!-- Brand -->
       <div class="px-5 py-5 border-b border-white/5 flex-shrink-0">
         <div class="flex items-center gap-3">
@@ -37,10 +73,10 @@
           <i class="pi pi-users"></i>
           <span class="flex-1">Pacientes</span>
           <span
-            v-if="sidebarPatients.length"
+            v-if="patientCount"
             class="text-[10px] bg-white/10 text-slate-400 px-1.5 py-0.5 rounded-full font-semibold leading-none"
           >
-            {{ sidebarPatients.length }}
+            {{ patientCount }}
           </span>
         </NuxtLink>
 
@@ -131,8 +167,20 @@
       <!-- Bottom user card -->
       <div class="flex-shrink-0 px-3 pb-4 pt-2 border-t border-white/5">
         <div class="bg-slate-800 rounded-xl p-3 flex items-center gap-3">
-          <div class="w-8 h-8 rounded-full bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center flex-shrink-0 shadow">
-            <span class="text-xs font-bold text-white">{{ user?.name?.[0]?.toUpperCase() ?? 'N' }}</span>
+          <!-- Logo do consultório quando houver; senão, a inicial do nome. -->
+          <div class="w-8 h-8 rounded-full flex-shrink-0 shadow overflow-hidden bg-white flex items-center justify-center">
+            <img
+              v-if="user?.logoUrl"
+              :src="user.logoUrl"
+              alt="Logo do consultório"
+              class="w-full h-full object-cover"
+            />
+            <div
+              v-else
+              class="w-full h-full bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center"
+            >
+              <span class="text-xs font-bold text-white">{{ user?.name?.[0]?.toUpperCase() ?? 'N' }}</span>
+            </div>
           </div>
           <div class="min-w-0 flex-1">
             <p class="text-xs font-semibold text-white truncate leading-none">{{ user?.name }}</p>
@@ -150,8 +198,8 @@
     </aside>
 
     <!-- Main content -->
-    <div class="flex-1 ml-64">
-      <main class="p-8 max-w-7xl mx-auto">
+    <div class="flex-1 lg:ml-64 min-w-0">
+      <main class="p-4 pt-20 lg:p-8 max-w-7xl mx-auto">
         <slot />
       </main>
     </div>
@@ -169,6 +217,16 @@ interface SidebarWorkout { id: string; patient: { id: string; name: string } }
 const sidebarPatients = ref<SidebarPatient[]>([])
 const sidebarDiets = ref<SidebarDiet[]>([])
 const sidebarWorkouts = ref<SidebarWorkout[]>([])
+const patientCount = ref(0)
+
+const sidebarOpen = ref(false)
+watch(() => route.path, () => {
+  // Navegou: fecha o menu no mobile (no desktop ele é fixo e o estado é ignorado).
+  sidebarOpen.value = false
+  // Recarrega os atalhos. Depender só das telas avisarem deixava a sidebar
+  // desatualizada quando um plano era criado ou excluído em outro lugar.
+  loadSidebarData()
+})
 
 function isActive(path: string) {
   return route.path.startsWith(path)
@@ -176,12 +234,14 @@ function isActive(path: string) {
 
 async function loadSidebarData() {
   try {
+    // Só os 5 exibidos — antes as listas completas eram baixadas a cada navegação.
     const [patients, diets, workouts] = await Promise.all([
-      apiFetch<SidebarPatient[]>('/api/patients'),
+      apiFetch<{ items: SidebarPatient[]; total: number }>('/api/patients?limit=5'),
       apiFetch<SidebarDiet[]>('/api/diet'),
       apiFetch<SidebarWorkout[]>('/api/workout'),
     ])
-    sidebarPatients.value = patients
+    sidebarPatients.value = patients.items
+    patientCount.value = patients.total
     sidebarDiets.value = diets.slice(0, 5)
     sidebarWorkouts.value = workouts.slice(0, 5)
   } catch {

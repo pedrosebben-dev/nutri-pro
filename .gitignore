@@ -26,3 +26,6 @@ Thumbs.db
 # Editor
 .vscode/settings.json
 .idea/
+
+# Uploads locais (legado — agora vão para o Supabase Storage)
+public/uploads/

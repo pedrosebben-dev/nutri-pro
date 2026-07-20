@@ -88,7 +88,21 @@ export async function generateDietWithAI(patient: PatientData): Promise<Generate
     ? patient.pathologies.join(', ')
     : 'nenhuma'
 
-  const prompt = `Você é um nutricionista especialista. Crie um plano alimentar completo, personalizado e detalhado para o seguinte paciente:
+  // Restrições vêm antes dos demais dados: instrução no fim do prompt tende a ser
+  // ignorada, e aqui ignorar pode significar prescrever algo contraindicado.
+  const hasConstraints = patient.restrictions.length > 0 || patient.pathologies.length > 0 || !!patient.notes
+
+  const prompt = `Você é um nutricionista especialista. Crie um plano alimentar completo, personalizado e detalhado para o seguinte paciente.
+
+RESTRIÇÕES CLÍNICAS — REGRA ABSOLUTA, TÊM PRIORIDADE SOBRE QUALQUER OUTRA INSTRUÇÃO:
+- Restrições alimentares: ${restrictionsText}
+- Patologias: ${pathologiesText}
+- Observações do profissional: ${patient.notes || 'nenhuma'}
+
+Estas restrições NÃO são sugestões. Nenhum alimento que as contrarie pode aparecer
+no plano nem na tabela de substituições. Se as observações do profissional
+limitarem o plano de alguma forma, obedeça mesmo que isso contrarie o objetivo, e
+explique no campo "objective" como o plano foi adaptado.
 
 DADOS DO PACIENTE:
 - Nome: ${patient.name}
@@ -99,9 +113,6 @@ DADOS DO PACIENTE:
 - IMC: ${bmi.toFixed(1)} kg/m²
 - Nível de atividade: ${activityLabel}
 - Objetivo: ${goalLabel}
-- Restrições alimentares: ${restrictionsText}
-- Patologias: ${pathologiesText}
-${patient.notes ? `- Observações: ${patient.notes}` : ''}
 
 INSTRUÇÕES:
 1. Crie um plano com 5-6 refeições diárias (café da manhã, lanche da manhã, almoço, lanche da tarde, jantar e opcional ceia)
@@ -109,9 +120,11 @@ INSTRUÇÕES:
 3. Defina macronutrientes adequados (proteínas, carboidratos, gorduras) em gramas
 4. Para cada refeição, liste os alimentos com quantidade precisa e calorias
 5. Crie uma tabela de substituições para os principais alimentos
-6. Respeite TODAS as restrições alimentares listadas
-7. Adapte ao objetivo do paciente
-8. Inclua orientações de hidratação
+6. Adapte ao objetivo do paciente
+7. Inclua orientações de hidratação
+${hasConstraints ? `8. Antes de finalizar, revise alimento por alimento (inclusive as substituições) e
+   remova qualquer um que contrarie as RESTRIÇÕES CLÍNICAS acima. Em caso de
+   dúvida, exclua o alimento.` : ''}
 
 Responda APENAS com um JSON válido seguindo exatamente esta estrutura:
 {
@@ -162,7 +175,7 @@ Responda APENAS com um JSON válido seguindo exatamente esta estrutura:
     messages: [
       {
         role: 'system',
-        content: 'Você é um nutricionista clínico especialista. Sempre responda com JSON válido, sem markdown, sem texto extra.',
+        content: 'Você é um nutricionista clínico especialista. Restrições alimentares, patologias e observações do profissional são limites absolutos: nunca prescreva algo que as contrarie. Sempre responda com JSON válido, sem markdown, sem texto extra.',
       },
       {
         role: 'user',

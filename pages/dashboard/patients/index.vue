@@ -34,13 +34,26 @@
           @input="debouncedSearch"
         />
       </div>
-      <select v-model="filterGoal" class="select w-full sm:w-48" @change="fetchPatients">
+      <select v-model="filterGoal" class="select w-full sm:w-48" @change="resetAndFetch">
         <option value="">Todos os objetivos</option>
         <option value="emagrecimento">Emagrecimento</option>
         <option value="ganho_massa">Ganho de massa</option>
         <option value="manutencao">Manutenção</option>
         <option value="saude">Saúde geral</option>
       </select>
+      <button
+        @click="toggleTrash"
+        class="btn-secondary whitespace-nowrap"
+        :class="{ '!bg-neutral-800 !text-white !border-neutral-800': showTrash }"
+      >
+        <i class="pi pi-trash" style="font-size:0.75rem"></i>
+        {{ showTrash ? 'Ver ativos' : 'Lixeira' }}
+      </button>
+    </div>
+
+    <div v-if="showTrash" class="mb-4 text-sm text-neutral-600 bg-neutral-100 border border-neutral-200 rounded-xl px-4 py-3">
+      <i class="pi pi-info-circle mr-1.5 text-neutral-400"></i>
+      Pacientes na lixeira. Dietas e treinos foram preservados — restaure para voltar a usar.
     </div>
 
     <!-- Loading skeleton -->
@@ -175,22 +188,32 @@
                     v-if="activeMenu === patient.id"
                     class="dropdown-menu"
                   >
-                    <NuxtLink :to="`/dashboard/patients/${patient.id}`" class="dropdown-item">
-                      <i class="pi pi-eye"></i>
-                      Ver detalhes
-                    </NuxtLink>
-                    <button class="dropdown-item" @click="openEdit(patient)">
-                      <i class="pi pi-pencil"></i>
-                      Editar paciente
+                    <template v-if="!showTrash">
+                      <NuxtLink :to="`/dashboard/patients/${patient.id}`" class="dropdown-item">
+                        <i class="pi pi-eye"></i>
+                        Ver detalhes
+                      </NuxtLink>
+                      <button class="dropdown-item" @click="openEdit(patient)">
+                        <i class="pi pi-pencil"></i>
+                        Editar paciente
+                      </button>
+                      <NuxtLink :to="`/dashboard/patients/${patient.id}?tab=generate`" class="dropdown-item">
+                        <i class="pi pi-bolt"></i>
+                        Gerar dieta com IA
+                      </NuxtLink>
+                    </template>
+                    <button v-else class="dropdown-item" @click="restorePatient(patient)">
+                      <i class="pi pi-replay"></i>
+                      Restaurar paciente
                     </button>
-                    <NuxtLink :to="`/dashboard/patients/${patient.id}?tab=generate`" class="dropdown-item">
-                      <i class="pi pi-bolt"></i>
-                      Gerar dieta com IA
-                    </NuxtLink>
                     <div class="border-t border-neutral-100 my-1"></div>
+                    <button class="dropdown-item" @click="exportPatient(patient)">
+                      <i class="pi pi-download"></i>
+                      Exportar dados (LGPD)
+                    </button>
                     <button class="dropdown-item !text-red-500 hover:!bg-red-50" @click="confirmDelete(patient)">
                       <i class="pi pi-trash !text-red-400"></i>
-                      Remover paciente
+                      {{ showTrash ? 'Excluir definitivamente' : 'Mover para lixeira' }}
                     </button>
                   </div>
                 </div>
@@ -199,6 +222,23 @@
           </tr>
         </tbody>
       </table>
+    </div>
+
+    <!-- Paginação -->
+    <div v-if="!loading && totalPages > 1" class="mt-4 flex items-center justify-between gap-3">
+      <p class="text-xs text-neutral-400">
+        Página {{ page }} de {{ totalPages }} — {{ total }} paciente{{ total !== 1 ? 's' : '' }}
+      </p>
+      <div class="flex gap-2">
+        <button class="btn-secondary btn-sm" :disabled="page <= 1" @click="goToPage(page - 1)">
+          <i class="pi pi-chevron-left" style="font-size:0.65rem"></i>
+          Anterior
+        </button>
+        <button class="btn-secondary btn-sm" :disabled="page >= totalPages" @click="goToPage(page + 1)">
+          Próxima
+          <i class="pi pi-chevron-right" style="font-size:0.65rem"></i>
+        </button>
+      </div>
     </div>
 
     <!-- Delete confirmation modal -->
@@ -262,11 +302,23 @@ interface Patient {
   _count: { diets: number }
 }
 
+const toast = useToast()
+const refreshSidebar = inject<(() => void) | undefined>('refreshSidebar', undefined)
+
 const search = ref('')
 const filterGoal = ref('')
 const loading = ref(true)
 const patients = ref<Patient[]>([])
 const activeMenu = ref<string | null>(null)
+
+// Paginação — a lista antes vinha inteira do servidor.
+const page = ref(1)
+const limit = 20
+const total = ref(0)
+const totalPages = ref(1)
+
+// Lixeira (exclusão reversível)
+const showTrash = ref(false)
 
 const showDeleteModal = ref(false)
 const patientToDelete = ref<Patient | null>(null)
@@ -284,10 +336,9 @@ const goalLabels: Record<string, string> = {
   saude: 'Saúde geral',
 }
 
-const filteredPatients = computed(() => {
-  if (!filterGoal.value) return patients.value
-  return patients.value.filter(p => p.goal === filterGoal.value)
-})
+// O filtro por objetivo passou a ser aplicado no servidor (junto da paginação),
+// senão só filtraria a página atual.
+const filteredPatients = computed(() => patients.value)
 
 const avatarGradients = [
   'linear-gradient(135deg, #10b981, #059669)',
@@ -348,11 +399,23 @@ function confirmDelete(patient: Patient) {
 
 async function deletePatient() {
   if (!patientToDelete.value) return
+  const target = patientToDelete.value
+  // Na lixeira a exclusão é definitiva; fora dela, apenas move para a lixeira.
+  const permanent = showTrash.value
   deleting.value = true
   try {
-    await apiFetch(`/api/patients/${patientToDelete.value.id}`, { method: 'DELETE' })
-    patients.value = patients.value.filter(p => p.id !== patientToDelete.value!.id)
+    await apiFetch(`/api/patients/${target.id}${permanent ? '?permanent=1' : ''}`, { method: 'DELETE' })
     showDeleteModal.value = false
+    toast.success(
+      permanent
+        ? `${target.name} foi excluído definitivamente.`
+        : `${target.name} foi movido para a lixeira.`
+    )
+    await fetchPatients()
+    refreshSidebar?.()
+  } catch (err: unknown) {
+    const e = err as { data?: { statusMessage?: string } }
+    toast.error(e?.data?.statusMessage || 'Erro ao excluir o paciente.')
   } finally {
     deleting.value = false
   }
@@ -370,6 +433,8 @@ async function handleEdit(formData: Record<string, unknown>) {
     const idx = patients.value.findIndex(p => p.id === patientToEdit.value!.id)
     if (idx !== -1) patients.value[idx] = { ...patients.value[idx], ...(updated as Patient) }
     showEditModal.value = false
+    refreshSidebar?.()
+    toast.success('Paciente atualizado com sucesso.')
   } catch (err: unknown) {
     const e = err as { data?: { statusMessage?: string } }
     editError.value = e?.data?.statusMessage || 'Erro ao salvar as alterações.'
@@ -381,17 +446,76 @@ async function handleEdit(formData: Record<string, unknown>) {
 async function fetchPatients() {
   loading.value = true
   try {
-    const params = search.value ? `?search=${encodeURIComponent(search.value)}` : ''
-    patients.value = await apiFetch(`/api/patients${params}`)
+    const params = new URLSearchParams({ page: String(page.value), limit: String(limit) })
+    if (search.value) params.set('search', search.value)
+    if (filterGoal.value) params.set('goal', filterGoal.value)
+    if (showTrash.value) params.set('trash', '1')
+
+    const res = await apiFetch<{ items: Patient[]; total: number; totalPages: number }>(
+      `/api/patients?${params.toString()}`
+    )
+    patients.value = res.items
+    total.value = res.total
+    totalPages.value = res.totalPages
   } finally {
     loading.value = false
+  }
+}
+
+/** Busca/filtro alteram o conjunto: sempre volta para a primeira página. */
+function resetAndFetch() {
+  page.value = 1
+  fetchPatients()
+}
+
+function goToPage(p: number) {
+  if (p < 1 || p > totalPages.value) return
+  page.value = p
+  fetchPatients()
+}
+
+function toggleTrash() {
+  showTrash.value = !showTrash.value
+  resetAndFetch()
+}
+
+async function restorePatient(patient: Patient) {
+  activeMenu.value = null
+  try {
+    await apiFetch(`/api/patients/${patient.id}/restore`, { method: 'POST' })
+    toast.success(`${patient.name} foi restaurado.`)
+    fetchPatients()
+    refreshSidebar?.()
+  } catch {
+    toast.error('Não foi possível restaurar o paciente.')
+  }
+}
+
+async function exportPatient(patient: Patient) {
+  activeMenu.value = null
+  try {
+    const token = localStorage.getItem('auth_token')
+    const res = await fetch(`/api/patients/${patient.id}/export`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+    if (!res.ok) throw new Error()
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `dados-${patient.name.toLowerCase().replace(/\s+/g, '-')}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+    toast.success('Dados exportados.')
+  } catch {
+    toast.error('Erro ao exportar os dados.')
   }
 }
 
 let searchTimeout: ReturnType<typeof setTimeout>
 function debouncedSearch() {
   clearTimeout(searchTimeout)
-  searchTimeout = setTimeout(fetchPatients, 400)
+  searchTimeout = setTimeout(resetAndFetch, 400)
 }
 
 function handleDocumentClick() {

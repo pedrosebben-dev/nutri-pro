@@ -275,6 +275,9 @@ definePageMeta({ middleware: 'auth', layout: 'default' })
 const { apiFetch } = useAuth()
 const route = useRoute()
 const router = useRouter()
+const toast = useToast()
+const { confirm } = useConfirm()
+const refreshSidebar = inject<(() => void) | undefined>('refreshSidebar', undefined)
 const dietId = route.params.id as string
 
 const loading = ref(true)
@@ -339,6 +342,8 @@ onMounted(async () => {
 async function onEdited() {
   showEditModal.value = false
   await fetchDiet()
+  refreshSidebar?.()
+  toast.success('Dieta atualizada com sucesso.')
 }
 
 async function downloadPdf() {
@@ -357,7 +362,7 @@ async function downloadPdf() {
     a.click()
     URL.revokeObjectURL(url)
   } catch {
-    alert('Erro ao gerar o PDF. Tente novamente.')
+    toast.error('Erro ao gerar o PDF. Tente novamente.')
   } finally {
     downloading.value = false
   }
@@ -377,6 +382,7 @@ async function sendEmail() {
       body: { email: emailTo.value, message: emailMessage.value || undefined },
     })
     emailSent.value = true
+    toast.success('Dieta enviada por e-mail.')
     setTimeout(() => { showEmailModal.value = false; emailSent.value = false }, 2000)
   } catch (err: unknown) {
     const e = err as { data?: { statusMessage?: string } }
@@ -387,8 +393,20 @@ async function sendEmail() {
 }
 
 async function confirmDelete() {
-  if (!confirm('Excluir este plano alimentar?')) return
-  await apiFetch(`/api/diet/${dietId}`, { method: 'DELETE' })
-  router.push('/dashboard/diets')
+  const ok = await confirm({
+    title: 'Excluir plano alimentar',
+    message: 'Esta ação não pode ser desfeita.',
+    confirmLabel: 'Excluir',
+    danger: true,
+  })
+  if (!ok) return
+  try {
+    await apiFetch(`/api/diet/${dietId}`, { method: 'DELETE' })
+    toast.success('Dieta excluída com sucesso.')
+    refreshSidebar?.()
+    router.push('/dashboard/diets')
+  } catch {
+    toast.error('Erro ao excluir o plano.')
+  }
 }
 </script>

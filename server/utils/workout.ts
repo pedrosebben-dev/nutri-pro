@@ -64,9 +64,32 @@ export async function generateWorkoutWithAI(patient: WorkoutPatientData): Promis
   const pathologiesText = patient.pathologies.length > 0
     ? patient.pathologies.join(', ')
     : 'nenhuma'
+  const restrictionsText = patient.restrictions.length > 0
+    ? patient.restrictions.join(', ')
+    : 'nenhuma'
   const daysPerWeek = Math.min(Math.max(patient.daysPerWeek || 3, 1), 7)
 
-  const prompt = `Você é um educador físico e personal trainer especialista. Crie um plano de treino completo, personalizado e detalhado para o seguinte aluno:
+  // As restrições clínicas vão ANTES dos demais dados e são repetidas no fim:
+  // instrução enterrada no meio do prompt tende a ser ignorada pelo modelo, e
+  // aqui ignorar significa prescrever exercício contraindicado.
+  const hasConstraints = patient.pathologies.length > 0 || patient.restrictions.length > 0 || !!patient.notes
+  const constraintsBlock = `RESTRIÇÕES CLÍNICAS — REGRA ABSOLUTA, TÊM PRIORIDADE SOBRE QUALQUER OUTRA INSTRUÇÃO:
+- Patologias / lesões: ${pathologiesText}
+- Restrições: ${restrictionsText}
+- Observações do profissional: ${patient.notes || 'nenhuma'}
+
+Estas restrições NÃO são sugestões. Se elas limitarem a região do corpo que pode
+ser treinada (ex.: "só pode treinar pernas", "não pode fazer exercício de ombro",
+"lesão no joelho"), o plano INTEIRO deve obedecer, mesmo que isso contrarie o
+objetivo ou o padrão de divisão. Nesse caso:
+- NÃO inclua nenhum exercício para as regiões proibidas, em nenhum dia;
+- monte todos os ${daysPerWeek} dias apenas dentro do que é permitido, variando
+  estímulo, volume e exercícios entre os dias;
+- explique no campo "objective" como o plano foi adaptado à limitação.`
+
+  const prompt = `Você é um educador físico e personal trainer especialista. Crie um plano de treino completo, personalizado e detalhado para o seguinte aluno.
+
+${constraintsBlock}
 
 DADOS DO ALUNO:
 - Nome: ${patient.name}
@@ -76,17 +99,16 @@ DADOS DO ALUNO:
 - Altura: ${patient.height} cm
 - Nível de atividade atual: ${activityLabel}
 - Objetivo: ${goalLabel}
-- Patologias / limitações: ${pathologiesText}
 - Dias de treino por semana: ${daysPerWeek}
-${patient.notes ? `- Observações: ${patient.notes}` : ''}
 
 INSTRUÇÕES:
 1. Monte uma divisão (split) adequada para EXATAMENTE ${daysPerWeek} dia(s) de treino por semana
 2. Para cada dia, defina o foco muscular e liste os exercícios com séries, repetições e tempo de descanso
 3. Ajuste volume e intensidade ao objetivo e nível do aluno
-4. Respeite QUALQUER patologia ou limitação listada, evitando exercícios contraindicados
-5. Inclua aquecimento, orientação de cardio e estratégia de progressão de carga
-6. Use exercícios reais e comuns de academia
+4. Inclua aquecimento, orientação de cardio e estratégia de progressão de carga
+5. Use exercícios reais e comuns de academia
+${hasConstraints ? `6. Antes de finalizar, revise exercício por exercício e remova qualquer um que
+   contrarie as RESTRIÇÕES CLÍNICAS acima. Em caso de dúvida, exclua o exercício.` : ''}
 
 Responda APENAS com um JSON válido seguindo exatamente esta estrutura:
 {
@@ -124,7 +146,7 @@ Responda APENAS com um JSON válido seguindo exatamente esta estrutura:
     messages: [
       {
         role: 'system',
-        content: 'Você é um personal trainer especialista. Sempre responda com JSON válido, sem markdown, sem texto extra.',
+        content: 'Você é um personal trainer especialista. Restrições clínicas, lesões e observações do profissional são limites absolutos: nunca prescreva exercício que as contrarie, mesmo que isso reduza o plano. Sempre responda com JSON válido, sem markdown, sem texto extra.',
       },
       {
         role: 'user',

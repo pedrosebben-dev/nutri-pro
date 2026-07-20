@@ -7,18 +7,10 @@
         <h1 class="text-2xl font-bold text-neutral-900">Olá, {{ firstName }}!</h1>
         <p class="text-neutral-500 mt-1 text-sm">Aqui está o resumo do seu consultório.</p>
       </div>
-      <div class="flex items-center gap-3">
-        <img
-          v-if="user?.logoUrl"
-          :src="user.logoUrl"
-          alt="Logo do consultório"
-          class="h-14 w-auto object-contain rounded-xl border border-neutral-100 shadow-sm"
-        />
-        <NuxtLink to="/dashboard/patients/new" class="btn-primary">
-          <i class="pi pi-user-plus"></i>
-          Novo Paciente
-        </NuxtLink>
-      </div>
+      <NuxtLink to="/dashboard/patients/new" class="btn-primary flex-shrink-0">
+        <i class="pi pi-user-plus"></i>
+        Novo Paciente
+      </NuxtLink>
     </div>
 
     <!-- Stats cards -->

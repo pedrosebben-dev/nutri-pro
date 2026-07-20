@@ -5,7 +5,7 @@ export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')!
   const body = await readBody(event)
 
-  const existing = await prisma.patient.findFirst({ where: { id, userId } })
+  const existing = await prisma.patient.findFirst({ where: { id, userId, deletedAt: null } })
   if (!existing) throw createError({ statusCode: 404, statusMessage: 'Paciente não encontrado.' })
 
   const updated = await prisma.patient.update({
@@ -23,6 +23,8 @@ export default defineEventHandler(async (event) => {
       restrictions: body.restrictions || [],
       pathologies: body.pathologies || [],
       notes: body.notes || null,
+      // Consentimento só é registrado, nunca revogado por um PUT comum.
+      ...(body.consentAt && !existing.consentAt ? { consentAt: new Date(body.consentAt) } : {}),
     },
   })
 

@@ -7,17 +7,17 @@ export default defineEventHandler(async (event) => {
   const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
 
   const [totalPatients, totalDiets, recentPatients, dietsThisMonth] = await Promise.all([
-    prisma.patient.count({ where: { userId } }),
-    prisma.diet.count({ where: { patient: { userId } } }),
+    prisma.patient.count({ where: { userId, deletedAt: null } }),
+    prisma.diet.count({ where: { patient: { userId, deletedAt: null } } }),
     prisma.patient.findMany({
-      where: { userId },
+      where: { userId, deletedAt: null },
       orderBy: { createdAt: 'desc' },
       take: 5,
       include: { _count: { select: { diets: true } } },
     }),
     prisma.diet.count({
       where: {
-        patient: { userId },
+        patient: { userId, deletedAt: null },
         createdAt: { gte: thirtyDaysAgo },
       },
     }),
@@ -26,13 +26,13 @@ export default defineEventHandler(async (event) => {
   // Diet expiration breakdown
   const [activeDiets, expiringSoonDiets, expiredDiets] = await Promise.all([
     prisma.diet.count({
-      where: { patient: { userId }, validUntil: { gt: thirtyDaysFromNow } },
+      where: { patient: { userId, deletedAt: null }, validUntil: { gt: thirtyDaysFromNow } },
     }),
     prisma.diet.count({
-      where: { patient: { userId }, validUntil: { gte: now, lte: thirtyDaysFromNow } },
+      where: { patient: { userId, deletedAt: null }, validUntil: { gte: now, lte: thirtyDaysFromNow } },
     }),
     prisma.diet.count({
-      where: { patient: { userId }, validUntil: { lt: now } },
+      where: { patient: { userId, deletedAt: null }, validUntil: { lt: now } },
     }),
   ])
 
@@ -45,7 +45,7 @@ export default defineEventHandler(async (event) => {
   sixMonthsAgo.setHours(0, 0, 0, 0)
 
   const allPatientDates = await prisma.patient.findMany({
-    where: { userId, createdAt: { gte: sixMonthsAgo } },
+    where: { userId, deletedAt: null, createdAt: { gte: sixMonthsAgo } },
     select: { createdAt: true },
   })
 

@@ -67,5 +67,12 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 500, statusMessage: `Erro ao enviar e-mail: ${err?.message || 'erro desconhecido'}` })
   }
 
-  return { success: true, message: `Plano enviado para ${email}` }
+  // Registra o envio para consulta posterior ("enviei sim, no dia X").
+  const updated = await prisma.diet.update({
+    where: { id: dietId },
+    data: { lastSentAt: new Date(), lastSentTo: email, sentCount: { increment: 1 } },
+    select: { lastSentAt: true, lastSentTo: true, sentCount: true },
+  })
+
+  return { success: true, message: `Plano enviado para ${email}`, ...updated }
 })
