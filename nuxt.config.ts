@@ -7,7 +7,9 @@ export default defineNuxtConfig({
   css: ['~/assets/css/main.css', 'primeicons/primeicons.css'],
 
   runtimeConfig: {
-    jwtSecret: process.env.JWT_SECRET || 'change-me-in-production',
+    // Sem fallback: um segredo default público permitiria forjar token de
+    // qualquer usuário. A ausência é validada no boot (plugins/validate-env).
+    jwtSecret: process.env.JWT_SECRET || '',
     openaiApiKey: process.env.OPENAI_API_KEY || '',
     groqApiKey: process.env.GROQ_API_KEY || '',
     databaseUrl: process.env.DATABASE_URL || '',

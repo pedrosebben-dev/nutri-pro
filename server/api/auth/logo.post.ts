@@ -1,6 +1,7 @@
-import { writeFile } from 'fs/promises'
+import { writeFile, mkdir } from 'fs/promises'
 import { join } from 'path'
 import { prisma } from '~/server/utils/prisma'
+import { validateImage, safeFilename } from '~/server/utils/upload'
 
 export default defineEventHandler(async (event) => {
   const { userId } = event.context.user
@@ -10,21 +11,14 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Nenhum arquivo enviado.' })
   }
 
-  const file = formData[0]
-  if (!file || !file.type?.startsWith('image/')) {
-    throw createError({ statusCode: 400, statusMessage: 'Apenas imagens são permitidas.' })
-  }
+  // Valida pelos bytes reais; nome e Content-Type do cliente são descartados.
+  const { ext, data } = validateImage(formData[0])
 
-  const ext = file.filename?.split('.').pop() || 'png'
-  const filename = `logo-${userId}-${Date.now()}.${ext}`
+  const filename = safeFilename('logo', ext)
   const uploadDir = join(process.cwd(), 'public', 'uploads')
-  const filePath = join(uploadDir, filename)
+  await mkdir(uploadDir, { recursive: true })
 
-  // Cria diretório se não existir
-  const { mkdirSync } = await import('fs')
-  mkdirSync(uploadDir, { recursive: true })
-
-  await writeFile(filePath, file.data)
+  await writeFile(join(uploadDir, filename), data)
 
   const logoUrl = `/uploads/${filename}`
 

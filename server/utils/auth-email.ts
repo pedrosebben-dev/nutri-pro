@@ -1,15 +1,20 @@
 import { sendEmail } from './email'
+import { escapeHtml } from './html'
 
+/**
+ * O código NUNCA é devolvido daqui. Quando o SMTP não está configurado ele é
+ * apenas logado no servidor — devolvê-lo permitiria que a API entregasse o
+ * código de redefinição para quem apenas conhece o e-mail da vítima.
+ */
 interface SendResult {
-  devMode: boolean
-  code?: string
+  sent: boolean
 }
 
 export async function sendVerificationEmail(email: string, name: string, code: string): Promise<SendResult> {
   const config = useRuntimeConfig()
   if (!config.gmailUser) {
     console.log(`\n[DEV] Código de verificação para ${email}: ${code}\n`)
-    return { devMode: true, code }
+    return { sent: false }
   }
   await sendEmail({
     to: email,
@@ -22,14 +27,14 @@ export async function sendVerificationEmail(email: string, name: string, code: s
       footer: 'Se você não criou uma conta no NutriPro, ignore este e-mail.',
     }),
   })
-  return { devMode: false }
+  return { sent: true }
 }
 
 export async function sendPasswordResetEmail(email: string, name: string, code: string): Promise<SendResult> {
   const config = useRuntimeConfig()
   if (!config.gmailUser) {
     console.log(`\n[DEV] Código de redefinição para ${email}: ${code}\n`)
-    return { devMode: true, code }
+    return { sent: false }
   }
   await sendEmail({
     to: email,
@@ -42,7 +47,7 @@ export async function sendPasswordResetEmail(email: string, name: string, code: 
       footer: 'Se você não solicitou a redefinição de senha, ignore este e-mail.',
     }),
   })
-  return { devMode: false }
+  return { sent: true }
 }
 
 function buildEmailHtml(opts: { title: string; greeting: string; body: string; code: string; footer: string }) {
@@ -58,8 +63,8 @@ function buildEmailHtml(opts: { title: string; greeting: string; body: string; c
           </div>
         </div>
         <div style="padding: 40px 32px;">
-          <h2 style="margin:0 0 8px;font-size:22px;color:#111827;">${opts.title}</h2>
-          <p style="margin:0 0 24px;color:#6b7280;font-size:15px;">${opts.greeting}</p>
+          <h2 style="margin:0 0 8px;font-size:22px;color:#111827;">${escapeHtml(opts.title)}</h2>
+          <p style="margin:0 0 24px;color:#6b7280;font-size:15px;">${escapeHtml(opts.greeting)}</p>
           <p style="margin:0 0 32px;color:#374151;font-size:15px;">${opts.body}</p>
           <div style="background:#f0fdf4;border:2px dashed #86efac;border-radius:12px;padding:24px;text-align:center;margin-bottom:32px;">
             <p style="margin:0 0 4px;color:#6b7280;font-size:12px;text-transform:uppercase;letter-spacing:2px;font-weight:600;">Seu código</p>

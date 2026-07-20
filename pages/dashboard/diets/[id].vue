@@ -40,6 +40,10 @@
           </p>
         </div>
         <div class="flex flex-wrap gap-2">
+          <button @click="showEditModal = true" class="btn-secondary">
+            <i class="pi pi-pencil"></i>
+            Editar
+          </button>
           <button @click="showEmailModal = true" class="btn-secondary">
             <i class="pi pi-envelope"></i>
             Enviar por e-mail
@@ -195,6 +199,19 @@
       </div>
     </div>
 
+    <!-- Edit Modal -->
+    <DietManualModal
+      v-if="showEditModal && diet"
+      :patient-id="diet.patient.id"
+      :patient-name="diet.patient.name"
+      :diet-id="diet.id"
+      :initial="content"
+      :initial-title="diet.title"
+      :initial-valid-until="diet.validUntil ?? null"
+      @close="showEditModal = false"
+      @saved="onEdited"
+    />
+
     <!-- Email Modal -->
     <div v-if="showEmailModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4" @click.self="showEmailModal = false">
       <div class="bg-white rounded-2xl shadow-xl w-full max-w-md">
@@ -262,6 +279,7 @@ const dietId = route.params.id as string
 
 const loading = ref(true)
 const downloading = ref(false)
+const showEditModal = ref(false)
 const showEmailModal = ref(false)
 const emailTo = ref('')
 const emailMessage = ref('')
@@ -305,14 +323,23 @@ function isExpiring(validUntil: string) {
   return days >= 0 && days <= 7
 }
 
+async function fetchDiet() {
+  diet.value = await apiFetch(`/api/diet/${dietId}`)
+  if (diet.value?.patient.email && !emailTo.value) emailTo.value = diet.value.patient.email
+}
+
 onMounted(async () => {
   try {
-    diet.value = await apiFetch(`/api/diet/${dietId}`)
-    if (diet.value?.patient.email) emailTo.value = diet.value.patient.email
+    await fetchDiet()
   } finally {
     loading.value = false
   }
 })
+
+async function onEdited() {
+  showEditModal.value = false
+  await fetchDiet()
+}
 
 async function downloadPdf() {
   downloading.value = true
