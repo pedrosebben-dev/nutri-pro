@@ -167,8 +167,20 @@
       <!-- Bottom user card -->
       <div class="flex-shrink-0 px-3 pb-4 pt-2 border-t border-white/5">
         <div class="bg-slate-800 rounded-xl p-3 flex items-center gap-3">
-          <div class="w-8 h-8 rounded-full bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center flex-shrink-0 shadow">
-            <span class="text-xs font-bold text-white">{{ user?.name?.[0]?.toUpperCase() ?? 'N' }}</span>
+          <!-- Logo do consultório quando houver; senão, a inicial do nome. -->
+          <div class="w-8 h-8 rounded-full flex-shrink-0 shadow overflow-hidden bg-white flex items-center justify-center">
+            <img
+              v-if="user?.logoUrl"
+              :src="user.logoUrl"
+              alt="Logo do consultório"
+              class="w-full h-full object-cover"
+            />
+            <div
+              v-else
+              class="w-full h-full bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center"
+            >
+              <span class="text-xs font-bold text-white">{{ user?.name?.[0]?.toUpperCase() ?? 'N' }}</span>
+            </div>
           </div>
           <div class="min-w-0 flex-1">
             <p class="text-xs font-semibold text-white truncate leading-none">{{ user?.name }}</p>
@@ -208,8 +220,13 @@ const sidebarWorkouts = ref<SidebarWorkout[]>([])
 const patientCount = ref(0)
 
 const sidebarOpen = ref(false)
-// Navegou: fecha o menu no mobile (no desktop ele é fixo e o estado é ignorado).
-watch(() => route.path, () => { sidebarOpen.value = false })
+watch(() => route.path, () => {
+  // Navegou: fecha o menu no mobile (no desktop ele é fixo e o estado é ignorado).
+  sidebarOpen.value = false
+  // Recarrega os atalhos. Depender só das telas avisarem deixava a sidebar
+  // desatualizada quando um plano era criado ou excluído em outro lugar.
+  loadSidebarData()
+})
 
 function isActive(path: string) {
   return route.path.startsWith(path)

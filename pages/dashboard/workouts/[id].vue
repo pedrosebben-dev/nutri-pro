@@ -236,6 +236,7 @@ const route = useRoute()
 const router = useRouter()
 const toast = useToast()
 const { confirm } = useConfirm()
+const refreshSidebar = inject<(() => void) | undefined>('refreshSidebar', undefined)
 const workoutId = route.params.id as string
 
 const loading = ref(true)
@@ -299,6 +300,8 @@ onMounted(async () => {
 async function onEdited() {
   showEditModal.value = false
   await fetchWorkout()
+  refreshSidebar?.()
+  toast.success('Treino atualizado com sucesso.')
 }
 
 async function downloadPdf() {
@@ -337,6 +340,7 @@ async function sendEmail() {
       body: { email: emailTo.value, message: emailMessage.value || undefined },
     })
     emailSent.value = true
+    toast.success('Treino enviado por e-mail.')
     setTimeout(() => { showEmailModal.value = false; emailSent.value = false }, 2000)
   } catch (err: unknown) {
     const e = err as { data?: { statusMessage?: string } }
@@ -356,7 +360,8 @@ async function confirmDelete() {
   if (!ok) return
   try {
     await apiFetch(`/api/workout/${workoutId}`, { method: 'DELETE' })
-    toast.success('Treino excluído.')
+    toast.success('Treino excluído com sucesso.')
+    refreshSidebar?.()
     router.push('/dashboard/workouts')
   } catch {
     toast.error('Erro ao excluir o treino.')

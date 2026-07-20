@@ -433,6 +433,8 @@ async function handleEdit(formData: Record<string, unknown>) {
     const idx = patients.value.findIndex(p => p.id === patientToEdit.value!.id)
     if (idx !== -1) patients.value[idx] = { ...patients.value[idx], ...(updated as Patient) }
     showEditModal.value = false
+    refreshSidebar?.()
+    toast.success('Paciente atualizado com sucesso.')
   } catch (err: unknown) {
     const e = err as { data?: { statusMessage?: string } }
     editError.value = e?.data?.statusMessage || 'Erro ao salvar as alterações.'

@@ -277,6 +277,7 @@ const route = useRoute()
 const router = useRouter()
 const toast = useToast()
 const { confirm } = useConfirm()
+const refreshSidebar = inject<(() => void) | undefined>('refreshSidebar', undefined)
 const dietId = route.params.id as string
 
 const loading = ref(true)
@@ -341,6 +342,8 @@ onMounted(async () => {
 async function onEdited() {
   showEditModal.value = false
   await fetchDiet()
+  refreshSidebar?.()
+  toast.success('Dieta atualizada com sucesso.')
 }
 
 async function downloadPdf() {
@@ -379,6 +382,7 @@ async function sendEmail() {
       body: { email: emailTo.value, message: emailMessage.value || undefined },
     })
     emailSent.value = true
+    toast.success('Dieta enviada por e-mail.')
     setTimeout(() => { showEmailModal.value = false; emailSent.value = false }, 2000)
   } catch (err: unknown) {
     const e = err as { data?: { statusMessage?: string } }
@@ -398,7 +402,8 @@ async function confirmDelete() {
   if (!ok) return
   try {
     await apiFetch(`/api/diet/${dietId}`, { method: 'DELETE' })
-    toast.success('Plano excluído.')
+    toast.success('Dieta excluída com sucesso.')
+    refreshSidebar?.()
     router.push('/dashboard/diets')
   } catch {
     toast.error('Erro ao excluir o plano.')

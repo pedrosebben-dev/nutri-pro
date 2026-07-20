@@ -537,6 +537,7 @@ async function uploadPhoto(event: Event) {
     if (!res.ok) throw new Error('Falha ao enviar foto')
     const { photoUrl } = await res.json()
     if (patient.value) patient.value.photoUrl = photoUrl
+    toast.success('Foto atualizada com sucesso.')
   } catch {
     toast.error('Erro ao enviar a foto. Tente novamente.')
   } finally {
@@ -559,6 +560,8 @@ async function generateDiet() {
     dietTitle.value = ''
     validUntil.value = ''
     await fetchPatient()
+    refreshSidebar?.()
+    toast.success('Dieta criada com sucesso.')
   } catch (err: unknown) {
     const e = err as { data?: { statusMessage?: string } }
     generateError.value = e?.data?.statusMessage || 'Erro ao gerar a dieta. Verifique sua chave OpenAI.'
@@ -581,6 +584,8 @@ async function generateWorkout() {
     })
     workoutTitle.value = ''
     await fetchPatient()
+    refreshSidebar?.()
+    toast.success('Treino criado com sucesso.')
   } catch (err: unknown) {
     const e = err as { data?: { statusMessage?: string } }
     workoutError.value = e?.data?.statusMessage || 'Erro ao gerar o treino. Verifique sua chave de IA.'
@@ -593,6 +598,8 @@ async function onManualSaved(kind: 'diet' | 'workout') {
   if (kind === 'diet') showDietManual.value = false
   else showWorkoutManual.value = false
   await fetchPatient()
+  refreshSidebar?.()
+  toast.success(kind === 'diet' ? 'Dieta criada com sucesso.' : 'Treino criado com sucesso.')
 }
 
 async function downloadWorkoutPdf(workoutId: string, title: string) {
@@ -639,6 +646,7 @@ async function handleEdit(formData: Record<string, unknown>) {
   try {
     await apiFetch(`/api/patients/${patientId}`, { method: 'PUT', body: formData })
     showEditModal.value = false
+    toast.success('Paciente atualizado com sucesso.')
     await fetchPatient()
   } catch (err: unknown) {
     const e = err as { data?: { statusMessage?: string } }

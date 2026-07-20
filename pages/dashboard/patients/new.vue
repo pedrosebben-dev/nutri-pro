@@ -21,6 +21,8 @@
 definePageMeta({ middleware: 'auth', layout: 'default' })
 const { apiFetch } = useAuth()
 const router = useRouter()
+const toast = useToast()
+const refreshSidebar = inject<(() => void) | undefined>('refreshSidebar', undefined)
 
 const loading = ref(false)
 const errorMsg = ref('')
@@ -33,6 +35,8 @@ async function handleSubmit(formData: Record<string, unknown>) {
       method: 'POST',
       body: formData,
     })
+    refreshSidebar?.()
+    toast.success('Paciente cadastrado com sucesso.')
     await router.push(`/dashboard/patients/${patient.id}`)
   } catch (err: unknown) {
     const e = err as { data?: { statusMessage?: string } }
